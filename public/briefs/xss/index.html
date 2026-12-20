@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Scripts that shouldn’t run — Cross-site scripting and the browser defences that stop it | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A web security research brief on cross-site scripting: how untrusted input becomes code, why output encoding depends on context, and how CSP, Trusted Types and cookie flags limit the damage.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 08 — Scripts that shouldn’t run</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 08 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Scripts that <em>shouldn’t run.</em></h1>
+  <p class="cover-lede">How harmless-looking input becomes code in a visitor’s browser — <b>and the handful of defences that actually stop it.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="58e0413224af6b6d3505dd1819d02491c34588de7a4dc6a9ad48a8f7e08e2f7b" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word xss"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“xss”), all 256 output bits, one bit per cell. Cross-site scripting is the art of making a browser mistake data for code.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">Cross-site scripting in one page</span></span></a>
+    <a href="#where"><span class="n">02</span><span><span class="t">Where scripts sneak in</span><span class="d">Reflected, stored and DOM-based — and why context decides everything</span></span></a>
+    <a href="#defences"><span class="n">03</span><span><span class="t">How the browser can be told no</span><span class="d">Content Security Policy, Trusted Types and cookie flags</span></span></a>
+    <a href="#sinks"><span class="n">04</span><span><span class="t">Where it still goes wrong</span><span class="d">Dangerous sinks, third-party scripts and framework escape hatches</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Code for each context, a strict policy and an eight-point checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Encode by context, constrain what can run, limit the damage</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Cheat sheets, specifications and references</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This web security brief covers cross-site scripting as it affects browser-based applications: how injected scripts reach a page, how output encoding differs by context, and which browser controls — Content Security Policy, Trusted Types and cookie attributes — reduce the damage when encoding is missed. It assumes you write or review web application code.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>A web page is assembled from strings, and a browser has no way to tell a sentence typed by a customer from a sentence written by an attacker. When an application places untrusted input into a template without encoding it for that exact spot, the browser parses it as markup or script and runs it with the site’s own authority. Cross-site scripting is that mistake in its many forms: reflected, stored and DOM-based. This brief explains where the script comes from, why a single value needs different treatment in HTML, in an attribute, in a URL, in JavaScript and in CSS, and how Content Security Policy, Trusted Types and cookie attributes limit what a successful injection can do. It closes with the sinks that still cause most incidents, working code for each context, and a checklist a team can adopt before its next review.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">A browser cannot tell a sentence from a script. Your template has to.</h2>
+
+  <p class="drop">Cross-site scripting — almost always shortened to XSS — is a weakness in which a site lets input from one visitor become code that runs in another visitor’s browser. The mechanism is ordinary and that is what makes it so common: a page is built from strings, and some of those strings come from people who do not mean the site well. If the application drops one of those strings into a template without neutralising it for the place it lands, the browser reads it as markup, as an attribute, or as a script, and gives it the full authority of the page <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a>.</p>
+
+  <p>There are three broad families. In <b>reflected</b> XSS the payload travels in the current request and is echoed straight back in the response. In <b>stored</b> XSS the payload is saved and served to everyone who views the page later. In <b>DOM-based</b> XSS the server is not involved at all: the page’s own JavaScript copies attacker-controlled data from the URL or another source into a function that treats it as HTML <a class="cite" href="#ref-8">[8]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">3</span><p class="l">families — reflected, stored and DOM-based — named by where the payload is planted <a class="cite" href="#ref-8">[8]</a></p></div>
+    <div class="stat"><span class="v">5</span><p class="l">output contexts with separate encoding rules: HTML body, HTML attribute, URL, JavaScript and CSS <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">128<small>bits</small></span><p class="l">minimum length the CSP specification recommends for a script nonce, unique to every response <a class="cite" href="#ref-4">[4]</a></p></div>
+    <div class="stat"><span class="v">2</span><p class="l">cookie attributes that limit the damage: HttpOnly keeps scripts from reading a cookie, SameSite from attaching it to cross-site requests <a class="cite" href="#ref-6">[6]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Output encoding is the fix. Everything else is a safety net.</b>Encoding is the only control that removes the bug itself; a strict Content Security Policy catches some of the misses. OWASP is blunt that CSP should be an additional layer of defence, not the primary mechanism <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a>.</span></li>
+    <li><span><b>Context decides the encoding.</b>HTML-entity encoding stops a tag in a paragraph and does nothing for a value placed inside a script block or a <code>javascript:</code> URL. Learn to see the destination before choosing the encoder <a class="cite" href="#ref-1">[1]</a>.</span></li>
+    <li><span><b>Assume a script will run one day.</b>HttpOnly cookies, sensible SameSite settings and a nonce-based policy do not stop every injection, but they turn one bad afternoon into a contained bug rather than a stolen session <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-2">[2]</a>.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="where" aria-labelledby="h-where">
+  <div class="ch-head"><span class="num">02</span><span>Where scripts sneak in</span></div>
+  <h2 id="h-where">Every XSS bug is a string that changed jobs on the way to the page.</h2>
+
+  <p>A browser is a parser. It reads a document top to bottom and changes mode constantly: inside a paragraph it expects text, after a <code>&lt;</code> it expects a tag name, inside an attribute it expects a quoted value, and after a <code>script</code> opening tag it expects JavaScript. An application that concatenates untrusted text into any of those modes is not adding text to the page; it is adding syntax. The three classic families differ in how the payload reaches that point <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — The three families of cross-site scripting</caption>
+      <thead><tr><th scope="col">Family</th><th scope="col">How the payload arrives</th><th scope="col">Where it runs</th><th scope="col">What it asks of the attacker</th></tr></thead>
+      <tbody>
+        <tr><td>Reflected</td><td>The payload rides in the current request — a query parameter, a form field — and the application echoes it straight back into the response <a class="cite" href="#ref-8">[8]</a></td><td>A server-side template, then the victim’s browser</td><td>A crafted link or form the victim is persuaded to submit</td></tr>
+        <tr><td>Stored</td><td>The payload is saved — a comment, a profile field, a support ticket — and served to everyone who views the page later <a class="cite" href="#ref-8">[8]</a></td><td>A server-side template or API response, then every visitor’s browser</td><td>One successful submission, no victim needed yet</td></tr>
+        <tr><td>DOM-based</td><td>The payload never reaches the server: the page’s own JavaScript copies it from a source such as the URL fragment into a sink <a class="cite" href="#ref-3">[3]</a></td><td>Client-side code alone</td><td>A crafted link, plus a sink in the page’s script</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Stored XSS is the most dangerous because it needs no victim at submission time. DOM-based XSS is the easiest to miss because the server never sees the payload.</p>
+
+  <p>The first two are server bugs: unsafe concatenation in a template or a response builder. The third lives entirely in front-end code, which is why server-side escaping and request filtering never touch it. The useful question in all three cases is the same, and it is not “is this input dangerous?” — any input can be dangerous in the wrong position <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="callout">
+    <p class="k">The one rule: context decides</p>
+    <p>The same short value can be harmless in one place and executable in the next. In a paragraph, a <code>&lt;</code> starts a tag. Inside a quoted attribute, a quotation mark closes the attribute and lets a new one begin. Inside a script block, a quotation mark ends the string literal. In the scheme of a link, the word <code>javascript:</code> turns the rest of the URL into code <a class="cite" href="#ref-1">[1]</a>.</p>
+    <p>So the question to ask of every value is not “what does it contain?” but “where is it going to land, and what does the parser expect there?” OWASP’s XSS prevention guidance is organised around exactly that: HTML entity encoding for HTML body context, attribute encoding for attributes, percent encoding for URL parameters, Unicode-safe handling for JavaScript, and validation or hex encoding for CSS <a class="cite" href="#ref-1">[1]</a>.</p>
+  </div>
+
+  <p>This is also why blocklists fail. Stripping <code>&lt;script&gt;</code> and its cousins does not remove the syntax that makes injection possible; the same characters appear in event-handler attributes, in image error callbacks and in URL schemes, and input validation, while useful, does not replace output encoding <a class="cite" href="#ref-1">[1]</a>. The defensive move is structural: keep data as data until the moment it is written out, then encode it for the exact place it is written <a class="cite" href="#ref-1">[1]</a>.</p>
+</section>
+
+<section class="chapter" id="defences" aria-labelledby="h-defences">
+  <div class="ch-head"><span class="num">03</span><span>How the browser can be told no</span></div>
+  <h2 id="h-defences">Tell the browser which scripts may run, which APIs may build HTML, and which cookies are off limits.</h2>
+
+  <p>Output encoding stops the bug. The controls in this section are what a site has left when an encoder is missed on one template, on one forgotten page, or in a dependency nobody reviewed. They work at different layers: one governs which scripts are allowed to execute, one governs which browser APIs are allowed to turn strings into markup, and one limits what a script that does run can take with it <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-5">[5]</a> <a class="cite" href="#ref-6">[6]</a>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Layer 01</span>
+      <h3>Content Security Policy</h3>
+      <p>A response header that lists which scripts the browser may execute. A strict policy allows only the scripts that carry a fresh nonce or match a hash, and <code>'strict-dynamic'</code> passes that trust on to scripts they load themselves <a class="cite" href="#ref-2">[2]</a>.</p>
+      <span class="pill">script-src nonce · strict-dynamic</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Layer 02</span>
+      <h3>Trusted Types</h3>
+      <p>Moves the check to the browser’s APIs. With <code>require-trusted-types-for 'script'</code>, sinks such as <code>innerHTML</code> reject plain strings and accept only a value that a registered policy produced <a class="cite" href="#ref-5">[5]</a>.</p>
+      <span class="pill">require-trusted-types-for 'script'</span>
+    </div>
+    <div class="card">
+      <span class="r">Layer 03</span>
+      <h3>HttpOnly and SameSite</h3>
+      <p>HttpOnly forbids JavaScript from reading a cookie through <code>document.cookie</code>. SameSite stops the browser attaching it to cross-site requests. Neither prevents XSS; both shrink what an injected script can do <a class="cite" href="#ref-6">[6]</a>.</p>
+      <span class="pill">Set-Cookie · HttpOnly · SameSite=Lax</span>
+    </div>
+  </div>
+
+  <p><b>Content Security Policy is the one with the widest reach.</b> A strict policy is short. OWASP’s nonce-based example is <code>script-src 'nonce-{RANDOM}' 'strict-dynamic'; object-src 'none'; base-uri 'none'</code>: only scripts carrying the per-response nonce may run, scripts those trusted scripts create are allowed to load further scripts, plugins and base-tag hijacking are closed off, and host allowlists can be dropped entirely <a class="cite" href="#ref-2">[2]</a>. The nonce must be unique every time a policy is sent and should be at least 128 bits long before encoding, generated by a cryptographically secure random number generator, so that an attacker cannot guess it <a class="cite" href="#ref-4">[4]</a>. When the page’s inline scripts are static, a hash of each script can be used instead of a nonce <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <p><b>Trusted Types covers the DOM side that CSP does not see.</b> Classic DOM-based XSS does not load a script file at all: it assigns attacker-controlled text to sinks such as <code>innerHTML</code>, which CSP does not block. Trusted Types turns those sinks into guards. The browser support table for the feature has widened from Chromium, where it shipped in version 83, to current Firefox and Safari releases, and the recommended rollout is a report-only policy first, then enforcement after the violations are cleaned up <a class="cite" href="#ref-9">[9]</a> <a class="cite" href="#ref-5">[5]</a>.</p>
+
+  <div class="callout">
+    <p class="k">What CSP cannot do</p>
+    <p>CSP cannot tell that a string came from an attacker; it only decides whether a given script is allowed to run. If a page hands untrusted input to a DOM sink that parses HTML, no policy violation may occur at all. OWASP’s XSS guidance says plainly that CSP is easy to get wrong in implementation and should be an additional layer of defence, not the primary mechanism <a class="cite" href="#ref-1">[1]</a>. The CSP cheat sheet makes the same point from the other side: a strong policy is an effective second layer, not a substitute for writing safe code <a class="cite" href="#ref-2">[2]</a>.</p>
+    <p>Roll policies out in report-only mode, fix what the reports show, then enforce. A policy that breaks the site on day one gets removed on day one and protects nothing.</p>
+  </div>
+
+  <p><b>Cookies deserve their own paragraph.</b> HttpOnly stops a script reading a cookie’s value, which is why session cookies should always carry it. It does not stop the script from making requests as the logged-in user — MDN is explicit that an HttpOnly cookie is still sent with JavaScript-initiated requests <a class="cite" href="#ref-6">[6]</a>. SameSite adds a second limit by keeping cookies off most cross-site requests; <code>Lax</code> is the practical choice for session cookies, and some browsers already use it as the default when the attribute is omitted <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-10">[10]</a>. Set cookies with <code>Secure</code> as well, so they travel only over HTTPS <a class="cite" href="#ref-6">[6]</a>.</p>
+</section>
+
+<section class="chapter" id="sinks" aria-labelledby="h-sinks">
+  <div class="ch-head"><span class="num">04</span><span>Where it still goes wrong</span></div>
+  <h2 id="h-sinks">Escaping is usually right. These are the places it quietly stops happening.</h2>
+
+  <p>Modern frameworks escape output by default, and that has removed a great deal of accidental XSS. What remains tends to cluster around three things: DOM APIs that are designed to parse HTML, third-party scripts that run with the page’s full authority, and the escape hatches that frameworks provide for the legitimate times you really do want to set HTML.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">Keeps text as text</span>
+      <h3>Safe by default</h3>
+      <ul>
+        <li>Assigning to <code>textContent</code> or creating a text node — never parsed as HTML <a class="cite" href="#ref-3">[3]</a></li>
+        <li>Template interpolation in frameworks that escape by default</li>
+        <li>Building elements with <code>createElement</code> and filling them as text</li>
+        <li>A maintained sanitizer when HTML really must be accepted <a class="cite" href="#ref-1">[1]</a></li>
+      </ul>
+      <span class="eg">out.textContent = comment;   // one text node, no markup</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">Parses strings as HTML</span>
+      <h3>Dangerous sinks</h3>
+      <ul>
+        <li><code>innerHTML</code>, <code>outerHTML</code> and <code>insertAdjacentHTML</code> <a class="cite" href="#ref-3">[3]</a></li>
+        <li><code>document.write()</code> with anything a user can influence</li>
+        <li><code>eval()</code> and <code>new Function()</code> on user input <a class="cite" href="#ref-3">[3]</a></li>
+        <li>Putting an untrusted URL into <code>href</code> or <code>src</code> without checking its scheme</li>
+      </ul>
+      <span class="eg">out.innerHTML = comment;    // the string is parsed as markup</span>
+    </div>
+  </div>
+
+  <p>The DOM-based XSS guidance is direct about the first row: the most fundamental safe way to put untrusted data into the page is the <code>textContent</code> assignment property, and the best fix for DOM-based XSS is to use the right output method rather than to clean up a dangerous one after the fact <a class="cite" href="#ref-3">[3]</a>. Where a URL must be accepted, check its scheme against an allowlist before it reaches <code>href</code> or <code>src</code>; markup-shaped URLs are one of the ways a “safe” attribute becomes a script runner <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Gap 01</span>
+      <h3>The framework escape hatch</h3>
+      <p>Every major framework has a way to say “trust this string as HTML” — React’s <code>dangerouslySetInnerHTML</code>, Vue’s <code>v-html</code>, Angular’s bypass-security helpers. They exist for good reasons and each one reinstates the sink the framework was hiding.</p>
+      <span class="pill">Review every use</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Gap 02</span>
+      <h3>The third-party script</h3>
+      <p>Analytics, chat widgets and tag managers run with the same authority as your own code. A strict policy built on nonces and hashes is only as trustworthy as the scripts it admits, so keep the list of origins short.</p>
+      <span class="pill">Fewer origins, pinned versions</span>
+    </div>
+    <div class="card">
+      <span class="r">Gap 03</span>
+      <h3>The client-side copy</h3>
+      <p>Reading <code>location.hash</code> or a query parameter in the browser and writing it into the page with <code>innerHTML</code> is DOM-based XSS. No server template is involved, so server-side escaping never applies.</p>
+      <span class="pill">textContent, not innerHTML</span>
+    </div>
+  </div>
+
+  <p>OWASP’s guidance on framework security makes the boundary clear: frameworks help prevent XSS, but unsafe APIs and unsafe configuration can undo that help <a class="cite" href="#ref-1">[1]</a>. The escape hatches are not defects to be banned outright; they are places where the burden of encoding moves from the framework back to the person writing the line. Treat each one as a code-review flag, and wrap it in a sanitizer if the HTML has to stay <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-9">[9]</a>.</p>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Encode for the place the value lands, keep text as text, and let the policy catch what you miss.</h2>
+
+  <p>Two habits cover most of the ground. First, encode at the output boundary, using the rules for the destination — not for the input. Second, send a strict CSP and, where supported, Trusted Types, so that a missed boundary is an error in the console rather than a breach in production <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>Encode at the point of output, for the destination</span><b>template</b></div>
+      <pre><span class="c">&lt;!-- HTML body: HTML-entity encode the value --&gt;</span>
+&lt;p&gt;Hello, {{ name }}&lt;/p&gt;
+<span class="c">&lt;!-- quoted attribute: attribute-encode, and keep the quotes --&gt;</span>
+&lt;input type="text" name="city" value="{{ city }}"&gt;
+
+<span class="c">&lt;!-- URL parameter: percent-encode first, then attribute-encode --&gt;</span>
+&lt;a href="/search?q={{ q|urlencode }}"&gt;Search&lt;/a&gt;
+
+<span class="c">&lt;!-- script block: HTML escaping does NOT protect this context --&gt;</span>
+&lt;script&gt;const q = {{ q|json }};&lt;/script&gt;</pre>
+    </div>
+    <div class="code">
+      <div class="bar"><span>Keep text as text in the DOM</span><b>JavaScript</b></div>
+      <pre><span class="c">// unsafe: the string is parsed as HTML</span>
+out.innerHTML = comment;
+<span class="c">// safe: the string becomes a text node and is never parsed as markup</span>
+out.textContent = comment;
+<span class="c">// when HTML is genuinely required, sanitize it with a maintained library</span>
+out.innerHTML = DOMPurify.sanitize(comment);</pre>
+    </div>
+    <div class="code">
+      <div class="bar"><span>A strict policy, and Trusted Types on top of it</span><b>HTTP response + JavaScript</b></div>
+      <pre><span class="c"># fresh nonce on every response; hosts no longer need to be allowlisted</span>
+Content-Security-Policy: script-src 'nonce-{RANDOM}' 'strict-dynamic';
+                        object-src 'none'; base-uri 'none'
+
+<span class="c"># reject plain strings at HTML sinks; allow only the named policy below</span>
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types app
+
+<span class="c">// the policy is the one place where HTML from a string is permitted</span>
+const policy = trustedTypes.createPolicy('app', {
+  createHTML: (input) =&gt; DOMPurify.sanitize(input)
+});
+out.innerHTML = policy.createHTML(comment);</pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">An eight-point developer checklist</h3>
+  <ol class="check">
+    <li><b>Encode at output, by context.</b>Choose the encoder for the destination — HTML body, HTML attribute, URL, JavaScript or CSS — when the value is written into the page, not when it is received <a class="cite" href="#ref-1">[1]</a>.</li>
+    <li><b>Never build HTML from strings you did not write.</b>Use <code>textContent</code>, text nodes and element-creation APIs for user data, and keep <code>innerHTML</code>, <code>outerHTML</code> and <code>document.write</code> out of the path <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><b>Sanitize the rare case that needs rich text.</b>When HTML must be accepted, pass it through a maintained sanitizer with a conservative allowlist instead of writing your own filter <a class="cite" href="#ref-1">[1]</a>.</li>
+    <li><b>Send a strict CSP with a fresh nonce for every response.</b>Start with <code>script-src 'nonce-…' 'strict-dynamic'; object-src 'none'; base-uri 'none'</code> in report-only mode, fix the reports, then enforce it <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li><b>Enforce Trusted Types, and keep the policy list short.</b>Name your policies in the <code>trusted-types</code> directive. A default policy should be the last resort, because it silently turns every string back into HTML <a class="cite" href="#ref-9">[9]</a> <a class="cite" href="#ref-5">[5]</a>.</li>
+    <li><b>Flag every escape hatch in review.</b>Treat <code>dangerouslySetInnerHTML</code>, <code>v-html</code>, the bypass-security helpers, and any <code>eval</code> on user input as changes that need a second pair of eyes <a class="cite" href="#ref-1">[1]</a>.</li>
+    <li><b>Set HttpOnly, Secure and SameSite on session cookies.</b>They will not stop an injection, but they keep an injected script from reading the session cookie or riding it across sites <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-10">[10]</a>.</li>
+    <li><b>Keep third-party scripts few, pinned and inventoried.</b>Every origin you trust with a script is an origin that can run code on your page, so review the list as carefully as your own code <a class="cite" href="#ref-2">[2]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">XSS is a type confusion, and types are decided at the template.</h2>
+
+  <p>Cross-site scripting has a reputation as a bewildering family of tricks, but the underlying bug is plain: some text was treated as code because nobody told the browser otherwise. Reflected, stored and DOM-based are three routes to the same place, and the fix starts from the same place too — knowing, for each value, exactly where in the document it will land and encoding it for that position <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <p>The supporting controls matter, and they are worth real effort: a nonce-based Content Security Policy with <code>'strict-dynamic'</code>, Trusted Types at the DOM sinks, and HttpOnly and SameSite on session cookies <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-5">[5]</a> <a class="cite" href="#ref-6">[6]</a>. None of them is a substitute for encoding, and none of them is a reason to leave an <code>innerHTML</code> assignment unexamined. They are the difference between a mistake that shows up in a report and a mistake that costs a session.</p>
+
+  <blockquote class="pullquote">“A browser cannot tell a sentence from a script. <em>Your template has to.</em>”<span>Output encoding is the fix; CSP is the safety net</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Encode by context. Keep text as text. Constrain what can run.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Cheat sheets, specifications and reference documentation. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">OWASP Cheat Sheet Series, <i>Cross Site Scripting Prevention Cheat Sheet</i>.<span class="u"><a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html">cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html</a></span></li>
+    <li id="ref-2">OWASP Cheat Sheet Series, <i>Content Security Policy Cheat Sheet</i>.<span class="u"><a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html">cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html</a></span></li>
+    <li id="ref-3">OWASP Cheat Sheet Series, <i>DOM based XSS Prevention Cheat Sheet</i>.<span class="u"><a href="https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html">cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html</a></span></li>
+    <li id="ref-4">W3C, <i>Content Security Policy Level 3</i> (W3C Working Draft).<span class="u"><a href="https://www.w3.org/TR/CSP3/">w3.org/TR/CSP3/</a></span></li>
+    <li id="ref-5">W3C, <i>Trusted Types</i> (W3C Working Draft).<span class="u"><a href="https://www.w3.org/TR/trusted-types/">w3.org/TR/trusted-types/</a></span></li>
+    <li id="ref-6">MDN contributors, <i>Set-Cookie header</i> — HTTP reference.<span class="u"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie">developer.mozilla.org/Web/HTTP/Reference/Headers/Set-Cookie</a></span></li>
+    <li id="ref-7">MITRE, <i>CWE-79: Improper Neutralization of Input During Web Page Generation (‘Cross-site Scripting’)</i>.<span class="u"><a href="https://cwe.mitre.org/data/definitions/79.html">cwe.mitre.org/data/definitions/79.html</a></span></li>
+    <li id="ref-8">PortSwigger, <i>Cross-site scripting</i> — Web Security Academy.<span class="u"><a href="https://portswigger.net/web-security/cross-site-scripting">portswigger.net/web-security/cross-site-scripting</a></span></li>
+    <li id="ref-9">K. Kotowicz, <i>Prevent DOM-based cross-site scripting vulnerabilities with Trusted Types</i> — web.dev.<span class="u"><a href="https://web.dev/articles/trusted-types">web.dev/articles/trusted-types</a></span></li>
+    <li id="ref-10">MDN contributors, <i>Using HTTP cookies</i> — MDN Web Docs.<span class="u"><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies">developer.mozilla.org/Web/HTTP/Guides/Cookies</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Scripts that shouldn’t run</b> — Research · Internet safety series, Vol. 08</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“xss”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Scripts that shouldn’t run — Vol. 08 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

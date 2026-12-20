@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Unpredictable — Random number generators and the internet | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on random number generators: how secure randomness is built, how it fails, and how to use it correctly.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 01 — Unpredictable</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<!-- ============ COVER ============ -->
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 01 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+
+  <h1>Unpredictable<span class="dot">.</span></h1>
+  <p class="cover-lede">How random number generators hold the internet together — <b>and how they fail.</b></p>
+
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="67671a2f53dd910a8b35840edb6a0a1e751ae5532178ca7f025b823eee317992" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word entropy"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“entropy”), all 256 output bits, one bit per cell. Every key you have ever generated began as a question like this one.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>8 sections</b></span><span>12 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<!-- ============ CONTENTS ============ -->
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">00</span><span class="bar" aria-hidden="true"></span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The lock, the key, and the dice — four numbers that frame the problem</span></span></a>
+    <a href="#where"><span class="n">02</span><span><span class="t">Where randomness secures the internet</span><span class="d">Five places unpredictable bits do invisible work — and why one repeated nonce ends everything</span></span></a>
+    <a href="#kinds"><span class="n">03</span><span><span class="t">Random, or just random-looking?</span><span class="d">PRNGs, CSPRNGs, and the four-layer pipeline from noise to need</span></span></a>
+    <a href="#rules"><span class="n">04</span><span><span class="t">The rulebook</span><span class="d">What NIST SP 800-90A, 800-90B and 800-90C require — and why 90C matters</span></span></a>
+    <a href="#fails"><span class="n">05</span><span><span class="t">When randomness fails</span><span class="d">Six incidents, from Debian to PuTTY, and the one pattern behind them</span></span></a>
+    <a href="#hard"><span class="n">06</span><span><span class="t">Why it is still hard</span><span class="d">Six engineering traps that keep recurring across systems</span></span></a>
+    <a href="#right"><span class="n">07</span><span><span class="t">Doing it right</span><span class="d">Safe APIs by language, two working snippets, and a seven-point checklist</span></span></a>
+    <a href="#bottom"><span class="n">08</span><span><span class="t">Bottom line</span><span class="d">What this means for the internet — and for anyone writing code</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Twelve primary documents, advisories and papers</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief treats random number generators as a case study in what actually makes the internet safer. It maps where randomness is consumed, explains the pipeline from physical noise to an operating system CSPRNG, summarises the NIST SP 800-90 standards, and analyses six documented failures to extract rules developers can apply today.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>This brief treats random number generators as a case study in what actually makes the internet safer. It maps where randomness is consumed, explains the pipeline from physical noise to an operating system CSPRNG, summarises the NIST SP 800-90 standards, and analyses six documented failures to extract rules developers can apply today. It is written for beginner and intermediate programmers — and for anyone curious about the invisible layer beneath TLS, SSH and every password-reset link.</p>
+  </div>
+</section>
+
+<!-- ============ 01 EXECUTIVE SUMMARY ============ -->
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">01</span><span class="bar" aria-hidden="true"></span><span>Executive summary</span></div>
+  <h2 id="h-summary">The lock is only as good as its key. The key is only as good as its dice.</h2>
+
+  <p class="drop">Every time you open a banking app, buy something online, or connect to a company network over SSH, your device performs a small act of cryptographic conjuring: it invents a secret number that nobody else can guess, and uses it to lock the conversation. The whole edifice of internet security — TLS, certificates, SSH keys, password resets, one-time codes — rests on the assumption that those numbers are genuinely unpredictable.</p>
+
+  <p>A <b>random number generator</b> (RNG) is the machinery that produces them. It is not one component but a pipeline: physical noise is harvested from the machine, compressed into a seed, stretched by a deterministic algorithm into a stream of bits, and handed to applications through the operating system. When every layer does its job, the result is invisible. When one layer fails, the failure is catastrophic and silent — keys become guessable, signatures leak secrets, and no amount of strong encryption can help.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">32,767</span><p class="l">possible Debian SSH keys per architecture for nearly two years, after a 2006 code change quietly removed entropy <a class="cite" href="#ref-5">[5]</a></p></div>
+    <div class="stat"><span class="v">~60</span><p class="l">ECDSA signatures were enough to recover a PuTTY P-521 private key in the 2024 nonce-bias flaw <a class="cite" href="#ref-6">[6]</a></p></div>
+    <div class="stat"><span class="v">624</span><p class="l">consecutive 32-bit outputs reveal the full internal state of the Mersenne Twister PRNG</p></div>
+    <div class="stat"><span class="v">Sep<small>2025</small></span><p class="l">NIST finalised SP 800-90C, completing the three-part rulebook for random bit generators <a class="cite" href="#ref-1">[1]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Failures are human, not mathematical.</b> Every major incident in this brief traces back to a person bypassing, weakening or misusing a sound generator — not to a broken cipher or a bad prime.</span></li>
+    <li><span><b>The safe path is the operating system’s CSPRNG, not the language default.</b> <code>random</code>, <code>Math.random()</code>, <code>rand()</code> and <code>mt_rand()</code> are built for simulations and games; security code must ask the kernel for bytes through <code>getrandom()</code>, <code>os.urandom()</code>, <code>crypto.randomBytes()</code> or <code>crypto.getRandomValues()</code>.</span></li>
+    <li><span><b>Standards matter because builders need a checklist.</b> NIST’s SP 800-90 series — complete only since September 2025 — codifies what was learned from Dual_EC_DRBG and two decades of incidents: combine sources, test health, and never trust a single opaque black box.</span></li>
+  </ol>
+</section>
+
+<!-- ============ 02 WHERE ============ -->
+<section class="chapter" id="where" aria-labelledby="h-where">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">02</span><span class="bar" aria-hidden="true"></span><span>Where randomness secures the internet</span></div>
+  <h2 id="h-where">Every secure connection begins with a number nobody can guess.</h2>
+
+  <p>Randomness is the raw material of secrecy. Cryptographic algorithms are public — anyone can read the maths — so the only thing standing between an attacker and your traffic is a value they cannot predict. Take those values away, or make them guessable, and each of the layers below fails in its own quiet way.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Where unpredictable bits do invisible work</caption>
+      <thead>
+        <tr><th scope="col">Layer</th><th scope="col">What randomness supplies</th><th scope="col">If it is predictable</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>HTTPS / TLS</td><td>An ephemeral key pair for every session (ECDHE), plus a unique nonce for AES-GCM or ChaCha20-Poly1305</td><td>An eavesdropper could derive session keys and decrypt traffic; forgery and replay follow</td></tr>
+        <tr><td>Certificates &amp; SSH</td><td>Random RSA primes and elliptic-curve private keys at key-creation time</td><td>Attackers can regenerate your key instead of breaking it</td></tr>
+        <tr><td>Digital signatures</td><td>A secret, single-use nonce for every ECDSA or DSA signature</td><td>One repeated nonce exposes the long-term private key</td></tr>
+        <tr><td>Accounts &amp; sessions</td><td>Session IDs, password-reset tokens, TOTP secrets, password salts</td><td>Accounts can be hijacked by guessing tokens or reusing precomputed tables</td></tr>
+        <tr><td>Privacy &amp; availability</td><td>Tor circuit addresses, DNS query IDs, memory layout randomisation (ASLR), TCP sequence numbers</td><td>Tracking, cache-poisoning and memory-corruption attacks get easier</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap">Each row depends on the same pipeline described in section 03. The third column is what breaks when the dice are loaded.</p>
+
+  <div class="callout">
+    <p class="k">Why one repeated nonce ends everything</p>
+    <p>The standard ECDSA signature scheme signs a message hash <b>z</b> with private key <b>d</b> by picking a secret random nonce <b>k</b> and publishing two values, <b>r</b> and <b>s</b>. The value <b>r</b> depends only on <b>k</b>. So if the same <b>k</b> signs two different messages, two equations share the same two unknowns — recover one and you recover both.</p>
+    <div class="formula" role="img" aria-label="With a repeated nonce k, k equals z1 minus z2 multiplied by the modular inverse of s1 minus s2, and then the private key d equals the modular inverse of r times s1 times k minus z1.">s₁ = k⁻¹(z₁ + r·d) mod n        s₂ = k⁻¹(z₂ + r·d) mod n
+⇒  k = (z₁ − z₂)·(s₁ − s₂)⁻¹ mod n        d = r⁻¹(s₁·k − z₁) mod n</div>
+    <p>That is what sank Sony’s PlayStation 3 in 2010. A <i>biased</i> generator — one that leaks even a little information about <b>k</b> — makes the same recovery practical at scale, as PuTTY’s P-521 bug showed in 2024. Ed25519 and RFC 6979 deterministic ECDSA remove the risk by deriving each nonce from the key and message instead of rolling dice at all. <a class="cite" href="#ref-12">[12]</a></p>
+  </div>
+</section>
+
+<!-- ============ 03 KINDS ============ -->
+<section class="chapter" id="kinds" aria-labelledby="h-kinds">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">03</span><span class="bar" aria-hidden="true"></span><span>Random, or just random-looking?</span></div>
+  <h2 id="h-kinds">Looking random is easy. Being unpredictable is the hard part.</h2>
+
+  <p>Human eyes are poor judges of randomness, and so are simple statistical tests. A sequence can pass every “does this look uniform?” check and still be perfectly predictable to anyone who knows how it was produced. Cryptography therefore draws a sharp line between two kinds of generator.</p>
+
+  <div class="duo">
+    <div class="card bad">
+      <span class="tag">PRNG — for simulations</span>
+      <h3>Pseudorandom</h3>
+      <span class="sub">Fast, statistically uniform, and made for games and Monte Carlo work — never for secrets.</span>
+      <ul>
+        <li>Seeded from a small value, often the clock or a fixed constant.</li>
+        <li>Its internal state can be reconstructed: the Mersenne Twister’s 624-word state is recoverable from 624 consecutive 32-bit outputs.</li>
+        <li>Predictable output means forged tokens, guessable session IDs and repeatable “random” keys.</li>
+      </ul>
+      <span class="eg">Python <code>random</code> · C <code>rand()</code> · PHP <code>mt_rand()</code> · JS <code>Math.random()</code></span>
+    </div>
+    <div class="card good">
+      <span class="tag">CSPRNG — for secrets</span>
+      <h3>Cryptographically secure</h3>
+      <span class="sub">Seeded from real entropy gathered by the operating system, then stretched by a cipher or hash.</span>
+      <ul>
+        <li>Output is computationally indistinguishable from random without the seed.</li>
+        <li>Resistant to prediction and to recovering earlier outputs from later ones.</li>
+        <li>The only kind of randomness suitable for keys, tokens, nonces and salts.</li>
+      </ul>
+      <span class="eg">Python <code>os.urandom()</code> · Node <code>crypto.randomBytes()</code> · browser <code>crypto.getRandomValues()</code> · OS <code>getrandom(2)</code></span>
+    </div>
+  </div>
+
+  <h3 class="subhead">Four layers from noise to need</h3>
+
+  <figure class="flow" aria-label="Pipeline diagram: entropy sources feed conditioning, which seeds a DRBG, which is exposed through the OS interface to applications.">
+    <div class="stage">
+      <div class="no" aria-hidden="true">01</div>
+      <div class="body">
+        <h3>Entropy sources — physical noise</h3>
+        <p>Timing jitter between interrupts, disk and network timing, keyboard and mouse timing, plus hardware generators such as RDRAND, RDSEED and TPMs. Slow and uneven, but not guessable from outside.</p>
+      </div>
+      <div class="chips" aria-hidden="true"><span class="chip">interrupt jitter</span><span class="chip">RDRAND / RDSEED</span><span class="chip">TPM</span></div>
+    </div>
+    <div class="stage">
+      <div class="no" aria-hidden="true">02</div>
+      <div class="body">
+        <h3>Conditioning — mixing</h3>
+        <p>A cryptographic hash compresses noisy input into a uniform seed and erases exploitable patterns. The Linux kernel mixes with BLAKE2s and counts CPU random instructions as just one input among many.</p>
+      </div>
+      <div class="chips" aria-hidden="true"><span class="chip">BLAKE2s</span><span class="chip">SHA-256</span><span class="chip">HMAC</span></div>
+    </div>
+    <div class="stage">
+      <div class="no" aria-hidden="true">03</div>
+      <div class="body">
+        <h3>DRBG — the deterministic engine</h3>
+        <p>A deterministic algorithm expands a short seed into an endless stream of bits: Hash_DRBG, HMAC_DRBG, CTR_DRBG or ChaCha20-based generators. Indistinguishable from random unless the seed leaks.</p>
+      </div>
+      <div class="chips" aria-hidden="true"><span class="chip">Hash_DRBG</span><span class="chip">HMAC_DRBG</span><span class="chip">CTR_DRBG</span><span class="chip">ChaCha20</span></div>
+    </div>
+    <div class="stage">
+      <div class="no" aria-hidden="true">04</div>
+      <div class="body">
+        <h3>OS interface → the application</h3>
+        <p>Applications never touch raw noise. They ask the kernel through a stable API, and libraries such as OpenSSL build TLS keys, nonces and signatures on top of those bytes.</p>
+      </div>
+      <div class="chips" aria-hidden="true"><span class="chip">getrandom(2)</span><span class="chip">/dev/urandom</span><span class="chip">BCryptGenRandom</span><span class="chip">getentropy(2)</span></div>
+    </div>
+  </figure>
+  <p class="figcap"><b>Figure 1</b> — The random-bit pipeline. A weakness at any layer propagates upward; strong layers below cannot rescue a broken one above.</p>
+
+  <p>Modern kernels are careful about trust. Linux does not credit entropy from RDRAND simply because the CPU vendor says so — hardware noise is mixed in as one contributor, and the generator is not considered initialised until it has collected a conservative estimate of real entropy. Since Linux 6.11 in 2024, <code>getrandom()</code> also has a fast vDSO path, so the secure call is no longer the slow one. <a class="cite" href="#ref-11">[11]</a></p>
+
+  <div class="tbl-wrap">
+    <table class="tbl t4">
+      <caption><b>Table 2</b> — A small entropy cheat sheet: how much randomness is enough?</caption>
+      <thead>
+        <tr><th scope="col">What you are generating</th><th scope="col">Entropy</th><th scope="col">Bytes</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Single-use token (session ID, password-reset link)</td><td>128 bits</td><td>16</td></tr>
+        <tr><td>Password-hash salt</td><td>128 bits</td><td>16</td></tr>
+        <tr><td>API key or other long-lived secret</td><td>256 bits</td><td>32</td></tr>
+        <tr><td>Symmetric key (AES-128 / AES-256)</td><td>128 / 256 bits</td><td>16 / 32</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap">The number of bits, not the number of characters, is what matters. Ask the OS for these bytes, then encode them with base64url or hex for transport.</p>
+</section>
+
+<!-- ============ 04 RULES ============ -->
+<section class="chapter" id="rules" aria-labelledby="h-rules">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">04</span><span class="bar" aria-hidden="true"></span><span>The rulebook</span></div>
+  <h2 id="h-rules">Three documents, one pipeline — and one famous name that was retired.</h2>
+
+  <p>NIST’s Special Publication 800-90 series is the closest thing the industry has to building codes for randomness. It has three parts, each addressing one layer of the pipeline, and the set became complete only in September 2025 with the final publication of SP 800-90C. <a class="cite" href="#ref-1">[1]</a></p>
+
+  <div class="tbl-wrap">
+    <table class="tbl t2">
+      <caption><b>Table 3</b> — The NIST SP 800-90 random bit generation family</caption>
+      <thead>
+        <tr><th scope="col">Document</th><th scope="col">Published</th><th scope="col">What it covers</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>SP 800-90A Rev. 1</td><td>2015</td><td>Deterministic random bit generators: Hash_DRBG, HMAC_DRBG and CTR_DRBG. This revision <b>removed Dual_EC_DRBG</b> after the 2013 backdoor revelations. <a class="cite" href="#ref-3">[3]</a></td></tr>
+        <tr><td>SP 800-90B</td><td>2018</td><td>Entropy sources: how to estimate min-entropy and run continuous health tests — turning “looks noisy” into a measurable claim. <a class="cite" href="#ref-4">[4]</a></td></tr>
+        <tr><td>SP 800-90C</td><td>Sep 2025</td><td>RBG constructions: how entropy sources and DRBGs are wired together safely. The final piece of the series. <a class="cite" href="#ref-2">[2]</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap">All three are published by NIST’s Computer Security Resource Center. The fourth edition of the 90C draft circulated in 2024 before the final text appeared in 2025.</p>
+
+  <h3 class="subhead">Three safe ways to build a generator</h3>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Construction · RBG1</span>
+      <h3>External seed</h3>
+      <p>A DRBG whose seed comes from an external RBG — a hardware module or the operating system. The simplest construction, but the external seed becomes a trust dependency.</p>
+      <span class="pill">Seed once</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Construction · RBG2</span>
+      <h3>On-demand entropy</h3>
+      <p>An entropy source available whenever needed, feeding a DRBG. The usual software model: entropy is gathered on demand, the DRBG stretches it, and outputs never expose the seed.</p>
+      <span class="pill">Most common</span>
+    </div>
+    <div class="card">
+      <span class="r">Construction · RBG3</span>
+      <h3>Full-entropy output</h3>
+      <p>Continuously sourced bits with full entropy — output is never generated from a seed that could be reconstructed. The strongest construction, and the hardest to implement and validate.</p>
+      <span class="pill">Strongest</span>
+    </div>
+  </div>
+  <p class="figcap"><b>Figure 2</b> — The three RBG constructions defined in SP 800-90C, from simplest to strongest.</p>
+
+  <div class="callout">
+    <p class="k">The Dual_EC_DRBG lesson</p>
+    <p>In 2006, NIST standardised an elliptic-curve generator whose public constants were widely suspected to contain a secret trapdoor. After the 2013 Snowden disclosures, NIST removed it from SP 800-90A Rev. 1 in 2015 — and Juniper’s 2015 discovery of a backdoored ScreenOS implementation showed the risk was not theoretical.</p>
+    <p>The lesson is now written into the series’ design: prefer constructions whose security reduces to standard, well-understood primitives, publish the reasoning, and never ask users to trust an opaque constant. <a class="cite" href="#ref-3">[3]</a></p>
+  </div>
+</section>
+
+<!-- ============ 05 FAILS ============ -->
+<section class="chapter" id="fails" aria-labelledby="h-fails">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">05</span><span class="bar" aria-hidden="true"></span><span>When randomness fails</span></div>
+  <h2 id="h-fails">Six failures, one pattern.</h2>
+
+  <p>The last two decades offer a compact catalogue of how randomness breaks. The details differ; the pattern does not. In every case below, a sound primitive was undone by a human decision made around it.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2006 → 2015</span><h3>Dual_EC_DRBG: the standard with a question mark</h3></div>
+      <p>NIST standardised an elliptic-curve generator with unexplained constants in 2006. After the 2013 disclosures it was removed from SP 800-90A Rev. 1, and Juniper later found its own ScreenOS implementation had been backdoored. <a class="cite" href="#ref-3">[3]</a></p>
+      <div class="lesson"><b>Lesson</b>A generator you cannot audit is a decision to trust its author.</div>
+    </article>
+
+    <article class="case">
+      <div class="case-top"><span class="year">2006 → 2008</span><h3>Debian OpenSSL: the change that removed the randomness</h3></div>
+      <p>To silence a Valgrind warning about uninitialised memory, a Debian maintainer commented out the call that mixed process entropy into OpenSSL. The generator was left with the process ID alone — at most <b>32,767 possible keys per architecture</b>. For nearly two years, every DSA key generated on affected Debian and Ubuntu systems was guessable. <a class="cite" href="#ref-5">[5]</a></p>
+      <div class="lesson"><b>Lesson</b>Never tidy cryptography to quiet a linter — and rotate keys after any RNG defect.</div>
+    </article>
+
+    <article class="case">
+      <div class="case-top"><span class="year">2010</span><h3>Sony PlayStation 3: one nonce, every console</h3></div>
+      <p>The fail0verflow team found that the PS3 signed code with the same ECDSA nonce every time, letting the private signing key be computed from signatures alone. The fix was a firmware update; the lesson was older than the console. <a class="cite" href="#ref-9">[9]</a></p>
+      <div class="lesson"><b>Lesson</b>A nonce means <i>used once</i>.</div>
+    </article>
+
+    <article class="case">
+      <div class="case-top"><span class="year">2012</span><h3>Mining Your Ps and Qs: weak keys are a network problem</h3></div>
+      <p>Scans of millions of TLS and SSH hosts found measurable rates of shared and factorable RSA keys, produced by weak generators on devices across the internet. A single bad RNG leaves debris far beyond the machine that ran it. <a class="cite" href="#ref-7">[7]</a> <a class="cite" href="#ref-8">[8]</a></p>
+      <div class="lesson"><b>Lesson</b>Randomness is an ecosystem property — monitor and rotate.</div>
+    </article>
+
+    <article class="case">
+      <div class="case-top"><span class="year">2013</span><h3>Android SecureRandom and Bitcoin wallets</h3></div>
+      <p>A flaw in Android’s Java <code>SecureRandom</code> implementation meant some wallets generated predictable keys. Bitcoin.org issued an emergency alert in August 2013 after funds were stolen from affected wallets. <a class="cite" href="#ref-10">[10]</a></p>
+      <div class="lesson"><b>Lesson</b>The platform’s CSPRNG API exists so applications never improvise.</div>
+    </article>
+
+    <article class="case">
+      <div class="case-top"><span class="year">2024</span><h3>PuTTY and the biased P-521 nonce</h3></div>
+      <p>PuTTY 0.68–0.80 generated biased nonces for ECDSA signatures on the NIST P-521 curve — enough, researchers calculated, to recover a private key from roughly <b>60 signatures</b> (CVE-2024-31497). Fixed in 0.81, the flaw also reached FileZilla, WinSCP and TortoiseGit/SVN, which bundled the library. <a class="cite" href="#ref-6">[6]</a></p>
+      <div class="lesson"><b>Lesson</b>Mature software is not immune; P-521 keys made with affected tools need replacing.</div>
+    </article>
+  </div>
+</section>
+
+<!-- ============ 06 HARD ============ -->
+<section class="chapter" id="hard" aria-labelledby="h-hard">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">06</span><span class="bar" aria-hidden="true"></span><span>Why it is still hard</span></div>
+  <h2 id="h-hard">The maths is settled. The engineering is not.</h2>
+
+  <p>It would be comforting to think these incidents belong to the past. They share six recurring traps, and every one of them is still with us in 2026.</p>
+
+  <div class="modes">
+    <div class="mode">
+      <div class="k"><i>01</i><span>STATE REUSE</span></div>
+      <h3>Cloned state in virtual machines</h3>
+      <p>Snapshot, fork or restore a VM after it has seeded its generator, and two machines can produce identical keys. Cloud images and container checkpoints need reseeding on first boot.</p>
+    </div>
+    <div class="mode">
+      <div class="k"><i>02</i><span>BOOT TIME</span></div>
+      <h3>Entropy starvation at power-on</h3>
+      <p>Routers, cameras and freshly flashed devices generate SSH and TLS keys seconds after boot, before unpredictable events have happened. Embedded systems often ship with a fixed seed.</p>
+    </div>
+    <div class="mode">
+      <div class="k"><i>03</i><span>CONVENIENCE</span></div>
+      <h3>The temptation of speed</h3>
+      <p>Blocking until enough entropy exists is safe and annoying; adding a fast path is convenient and dangerous. Every shortcut in section 05 began as a reasonable-sounding optimisation.</p>
+    </div>
+    <div class="mode">
+      <div class="k"><i>04</i><span>DEFAULT APIs</span></div>
+      <h3>The wrong API, one keystroke away</h3>
+      <p><code>random</code>, <code>Math.random()</code>, <code>rand()</code> and <code>mt_rand()</code> look adequate in tests, and security failures do not show up in tests.</p>
+    </div>
+    <div class="mode">
+      <div class="k"><i>05</i><span>NO SIGNAL</span></div>
+      <h3>Invisible when it works</h3>
+      <p>There is no alarm for a missing 128 bits. Weakness is discovered only when someone cracks the output — often years later, as with Debian.</p>
+    </div>
+    <div class="mode">
+      <div class="k"><i>06</i><span>TRUST BOUNDARY</span></div>
+      <h3>Hardware behind a vendor’s silicon</h3>
+      <p>RDRAND, TPMs and HSMs move the generator inside someone else’s chip. Useful defence in depth — but a bug or backdoor there is invisible from outside.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 RIGHT ============ -->
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">07</span><span class="bar" aria-hidden="true"></span><span>Doing it right</span></div>
+  <h2 id="h-right">Call the OS. Then leave it alone.</h2>
+
+  <p>For application developers the practical rule is short: use the operating system’s CSPRNG through your language’s secure API, generate enough bits, and never invent your own construction. The table below is the whole of the advice, one row per ecosystem.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl t3">
+      <caption><b>Table 4</b> — Safe and unsafe randomness APIs by language</caption>
+      <thead>
+        <tr><th scope="col">Language</th><th scope="col">Use for secrets</th><th scope="col">Never for secrets</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Python</td><td><code>secrets.token_bytes()</code>, <code>secrets.token_urlsafe()</code>, <code>os.urandom()</code>, <code>random.SystemRandom</code></td><td><code>random.random()</code>, <code>random.randint()</code></td></tr>
+        <tr><td>JavaScript (Node.js)</td><td><code>crypto.randomBytes()</code>, <code>crypto.randomUUID()</code></td><td><code>Math.random()</code></td></tr>
+        <tr><td>JavaScript (browser)</td><td><code>crypto.getRandomValues()</code></td><td><code>Math.random()</code></td></tr>
+        <tr><td>PHP</td><td><code>random_bytes()</code>, <code>random_int()</code></td><td><code>rand()</code>, <code>mt_rand()</code>, <code>uniqid()</code></td></tr>
+        <tr><td>Java</td><td><code>java.security.SecureRandom</code></td><td><code>java.util.Random</code>, <code>Math.random()</code></td></tr>
+        <tr><td>Go</td><td><code>crypto/rand.Read</code></td><td><code>math/rand</code></td></tr>
+        <tr><td>C / POSIX</td><td><code>getrandom(2)</code> on Linux, <code>getentropy(3)</code> on BSD/macOS, <code>BCryptGenRandom</code> on Windows</td><td><code>rand()</code>, <code>random()</code>, <code>drand48()</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap">The left column calls the OS CSPRNG; the right column is for simulations, games and jitter — nothing an attacker could profit from guessing.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>Python · tokens and digests</span><span><b>secrets</b> / hashlib</span></div>
+<pre><span class="k">from</span> secrets <span class="k">import</span> token_urlsafe
+<span class="k">from</span> hashlib <span class="k">import</span> sha256
+
+<span class="c"># 32 bytes = 256 bits of entropy; URL-safe text, 43 characters</span>
+token = token_urlsafe(<span class="s">32</span>)
+reset_link = <span class="s">f"https://example.com/reset?t={token}"</span>
+
+<span class="c"># Store only a digest — the raw token lives in the email, not the database</span>
+digest = sha256(token.encode()).hexdigest()</pre>
+    </div>
+    <div class="code">
+      <div class="bar"><span>JavaScript · Node.js and the browser</span><span><b>crypto</b></span></div>
+<pre><span class="k">import</span> { randomBytes, randomUUID } <span class="k">from</span> <span class="s">"node:crypto"</span>;
+
+<span class="c">// 32 random bytes → base64url session identifier</span>
+<span class="k">const</span> sessionId = randomBytes(<span class="s">32</span>).toString(<span class="s">"base64url"</span>);
+<span class="k">const</span> resetToken = randomUUID();  <span class="c">// UUID v4: 122 random bits</span>
+
+<span class="c">// In the browser, the CSPRNG is the global crypto object</span>
+<span class="k">const</span> key = <span class="k">new</span> Uint8Array(<span class="s">32</span>);
+crypto.getRandomValues(key);      <span class="c">// never Math.random()</span></pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A seven-point checklist</h3>
+  <ol class="check">
+    <li><b>Call the OS CSPRNG, not the language default.</b>The only generators suited to secrets are the ones seeded by the operating system.</li>
+    <li><b>Ask for enough bits.</b>128 bits (16 bytes) as a floor for single-use tokens; 256 bits (32 bytes) for keys and long-lived secrets. Encode with base64url or hex.</li>
+    <li><b>Trust vetted libraries for keys and signatures.</b>Do not hand-roll RSA prime generation or ECDSA nonces. Ed25519 and RFC 6979 deterministic ECDSA remove nonce-reuse risk by design. <a class="cite" href="#ref-12">[12]</a></li>
+    <li><b>Reseed after fork, clone or snapshot.</b>Long-lived processes and virtual machines should discard inherited generator state before generating anything.</li>
+    <li><b>Never log or email raw tokens.</b>Store only a hash of a reset token; treat generator output with the same care as a password.</li>
+    <li><b>Rotate keys after any RNG incident.</b>Assume compromise and re-key — Debian’s weak keys remained dangerous long after the bug was fixed.</li>
+    <li><b>Do not trust one source blindly.</b>Mix hardware noise with OS entropy, and keep a health check on whatever feeds your generator.</li>
+  </ol>
+  </div>
+</section>
+
+<!-- ============ 08 BOTTOM LINE ============ -->
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">08</span><span class="bar" aria-hidden="true"></span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Safety is a pipeline, not a product.</h2>
+
+  <p>Random number generators are a near-perfect example of what actually makes the internet safer: not a dramatic invention, but a quiet standard, implemented carefully at every layer, and validated by a long list of vivid failures. The ciphers — AES, ECDSA, TLS — get the attention; their security reduces to a single question: <i>were the bytes really unpredictable?</i></p>
+
+  <p>Almost every catastrophe in this brief came from someone bypassing the operating system’s generator: a maintainer deleting entropy to silence a warning, a console maker picking a constant nonce, a standards body trusting unexplained numbers, a library author accepting a biased value. The defences are correspondingly unglamorous. Call <code>getrandom()</code> or its equivalent, take 32 bytes, do not roll your own, and re-key when in doubt.</p>
+
+  <blockquote class="pullquote">“A nonce means <em>used once</em>.”<span>The whole of ECDSA safety, in five words</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">The dice are the lock. Treat them accordingly.</p>
+</section>
+
+<!-- ============ SOURCES ============ -->
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="sq" aria-hidden="true"></span><span class="num">—</span><span class="bar" aria-hidden="true"></span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Primary standards, official advisories and peer-reviewed measurement studies. Numbers cited in the text are linked to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>NIST Computer Security Resource Center, <i>“NIST Publishes SP 800-90C”</i> (September 2025).<span class="u"><a href="https://csrc.nist.gov/News/2025/nist-publishes-sp-800-90c">csrc.nist.gov/News/2025/nist-publishes-sp-800-90c</a></span></li>
+    <li>NIST, <i>SP 800-90C — Recommendation for Random Bit Generator (RBG) Constructions</i> (final, 2025).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/90/c/final">csrc.nist.gov/pubs/sp/800/90/c/final</a></span></li>
+    <li>Barker &amp; Kelsey, <i>SP 800-90A Rev. 1 — Recommendation for Random Number Generation Using Deterministic Random Bit Generators</i> (NIST, June 2015).<span class="u"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf">nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90Ar1.pdf</a></span></li>
+    <li>Turan, Barker, Kelsey, McKay, Baish &amp; Boyle, <i>SP 800-90B — Recommendation for the Entropy Sources Used for Random Bit Generation</i> (NIST, January 2018).<span class="u"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90B.pdf">nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-90B.pdf</a></span></li>
+    <li>Debian Security Advisory <i>DSA-1571-1 — openssl: predictable random number generator</i> (13 May 2008).<span class="u"><a href="https://www.debian.org/security/2008/dsa-1571">debian.org/security/2008/dsa-1571</a></span></li>
+    <li>PuTTY vulnerability <i>vuln-p521-bias</i>, CVE-2024-31497 (April 2024).<span class="u"><a href="https://www.chiark.greenend.org.uk/~sgtatham/putty/wishlist/vuln-p521-bias.html">chiark.greenend.org.uk/~sgtatham/putty/wishlist/vuln-p521-bias.html</a></span></li>
+    <li>Heninger, Durumeric, Wustrow &amp; Halderman, <i>“Mining Your Ps and Qs: Detection of Widespread Weak Keys in Network Devices”</i> (USENIX Security 2012).<span class="u"><a href="https://factorable.net/">factorable.net</a></span></li>
+    <li>Lenstra, Hughes, Augier, Bos, Kleinjung &amp; Wachter, <i>“Ron was wrong, Whit is right”</i> (IACR ePrint 2012/064).<span class="u"><a href="https://eprint.iacr.org/2012/064">eprint.iacr.org/2012/064</a></span></li>
+    <li>fail0verflow, <i>“Console Hacking 2010 — PS3 Epic Fail”</i>, 27th Chaos Communication Congress (2010).<span class="u"><a href="https://fail0verflow.com/">fail0verflow.com</a></span></li>
+    <li>Bitcoin.org, <i>“Android SecureRandom bug”</i> security alert (11 August 2013).<span class="u"><a href="https://bitcoin.org/en/alert/2013-08-11-android">bitcoin.org/en/alert/2013-08-11-android</a></span></li>
+    <li>Linux man-pages, <i>getrandom(2)</i>; Linux kernel documentation on random number generation.<span class="u"><a href="https://man7.org/linux/man-pages/man2/getrandom.2.html">man7.org/linux/man-pages/man2/getrandom.2.html</a></span></li>
+    <li>IETF RFC 6979, <i>Deterministic Usage of DSA and ECDSA</i> (Pornin, August 2013).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6979">rfc-editor.org/rfc/rfc6979</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Unpredictable</b> — Research · Internet safety series, Vol. 01</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“entropy”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Unpredictable — Vol. 01 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

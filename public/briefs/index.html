@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>All briefs — Research</title>
+<link rel="icon" type="image/svg+xml" href="../assets/research-logo.svg">
+<meta name="description" content="Every brief in the Research library: short, sourced explanations of the technology that keeps the internet safe, across internet safety and hardware.">
+<link rel="stylesheet" href="../assets/fonts.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#briefs">Skip to the briefs</a>
+
+<header class="topbar">
+  <a class="brand" href="../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span>Research</span><span class="sub">Library</span>
+  </a>
+  <nav class="topnav" aria-label="Main">
+    <a class="nav-link" href="../">Home</a>
+    <a class="nav-link nav-keep" href="../search/">Search</a>
+    <a class="nav-link" href="../join/#request">Suggest a topic</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark appearance" title="Dark appearance">
+      <svg class="ti ti-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <svg class="ti ti-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    </button>
+    <a class="nav-cta" href="../join/#newsletter">Join newsletter</a>
+  </nav>
+</header>
+
+<main>
+<section class="cat" id="briefs" aria-labelledby="cat-title" style="padding-top:clamp(40px,6vh,72px)">
+  <div class="cat-head" data-reveal>
+    <div>
+      <p class="eyebrow">The catalogue</p>
+      <h1 class="cat-title" id="cat-title">Every brief.</h1>
+      <p class="cat-sub">One technology per brief. Where it is used, how it works, what the evidence shows, and where it breaks.</p>
+    </div>
+    <div class="search" role="search">
+      <label class="sr" for="q">Filter briefs</label>
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="m10.7 10.7 3.4 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <input id="q" type="search" placeholder="Filter titles, topics, series" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+
+  <div class="filters" id="chips" role="group" aria-label="Filter by series" data-reveal></div>
+
+  <div class="grid" id="briefs-grid"></div>
+  <p class="empty" id="empty" hidden>No briefs match that search. <button type="button" class="filter-chip" id="clear">Clear filters</button></p>
+  <p class="count-line" id="count" role="status"></p>
+
+  <noscript>
+    <ul class="count-line" style="line-height:2">
+      <li><a href="../briefs/secure-boot/">Vol. 17 — Before the operating system</a></li>
+      <li><a href="../briefs/virtualization/">Vol. 16 — Walls inside the machine</a></li>
+      <li><a href="../briefs/sim/">Vol. 15 — The chip that owns the line</a></li>
+      <li><a href="../briefs/ransomware/">Vol. 14 — When the files disappear</a></li>
+      <li><a href="../briefs/doh/">Vol. 13 — Private lookups</a></li>
+      <li><a href="../briefs/e2ee/">Vol. 12 — Only the two of you</a></li>
+      <li><a href="../briefs/supply-chain/">Vol. 11 — Trust, assembled</a></li>
+      <li><a href="../briefs/oauth/">Vol. 10 — Sign in with…</a></li>
+      <li><a href="../briefs/tls/">Vol. 09 — The handshake</a></li>
+      <li><a href="../briefs/xss/">Vol. 08 — Scripts that shouldn’t run</a></li>
+      <li><a href="../briefs/tpm/">Vol. 07 — The root of trust</a></li>
+      <li><a href="../briefs/certificates/">Vol. 06 — Trust, issued</a></li>
+      <li><a href="../briefs/dnssec/">Vol. 05 — A lock on the lookup</a></li>
+      <li><a href="../briefs/rpki/">Vol. 04 — Signed routes</a></li>
+      <li><a href="../briefs/dmarc/">Vol. 03 — Proof of sender</a></li>
+      <li><a href="../briefs/passkeys/">Vol. 02 — No password required</a></li>
+      <li><a href="../briefs/unpredictable/">Vol. 01 — Unpredictable</a></li>
+    </ul>
+  </noscript>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div class="site-foot-in">
+    <div>
+      <div class="foot-brand"><span class="fb-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span>Research</div>
+      <div class="foot-notes">
+        <span>Unofficial — an independent project, not affiliated with any company or standards body.</span>
+        <span>Made with freecode</span>
+      </div>
+    </div>
+    <div>
+      <a href="../">Home</a><a href="../search/">Search</a><a href="../join/#request">Suggest a topic</a><a href="#top">Back to top</a>
+      <div class="foot-notes" style="text-align:right">© 2026 Research · December 2026</div>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/library-data.js"></script>
+<script src="../assets/library.js"></script>
+</body>
+</html>

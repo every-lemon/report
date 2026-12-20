@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Walls inside the machine — Hypervisors, virtual machines and containers | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on hardware isolation: how hypervisors use CPU privilege levels, second-level address translation and IOMMU to keep virtual machines apart, how containers differ, where escapes happen, and what confidential computing adds.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 16 — Walls inside the machine</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Hardware series <span class="dot-sep" aria-hidden="true">·</span> Vol. 16 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Walls inside the <em>machine.</em></h1>
+  <p class="cover-lede">How one computer runs many tenants’ code at once without letting them see each other — <b>and where the walls are thinner than they look.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="0b7635b2568f0d2eac8368ab3e852fc053475ef98f24b891ef02e9d467229709" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word virtualization"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“virtualization”), all 256 output bits, one bit per cell. Good isolation is invisible: code runs as if the whole machine were its own.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">Hardware isolation in one page</span></span></a>
+    <a href="#owners"><span class="n">02</span><span><span class="t">One machine, many owners</span><span class="d">Why computers share silicon, and what has to be hidden</span></span></a>
+    <a href="#walls"><span class="n">03</span><span><span class="t">How the walls are built</span><span class="d">Ring −1, nested page tables and the IOMMU</span></span></a>
+    <a href="#containers"><span class="n">04</span><span><span class="t">Containers are not virtual machines</span><span class="d">Shared kernel, namespaces and a smaller boundary</span></span></a>
+    <a href="#cracks"><span class="n">05</span><span><span class="t">Where the walls crack</span><span class="d">Device emulation, side channels, confidential computing and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Isolation is a boundary maintained by code you must patch</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Guidance, kernel documentation and research papers</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief explains hardware-assisted isolation on x86-64 and ARM servers: hypervisors, virtual machines, containers and the mechanisms underneath them. It is the companion to Vol. 07 on TPMs — where that brief covered keys and measured boot, this one covers keeping programs apart.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Cloud servers, phones and even browsers are built on the assumption that many programs can share one processor without reading each other’s memory. Hardware virtualization makes that assumption true by inserting a privileged layer — the hypervisor — beneath the operating systems, using CPU privilege modes, second-level address translation and an IOMMU that confines devices to their own memory. Containers take a lighter approach: they share the host kernel and rely on namespaces and control groups rather than a hardware boundary. This brief explains how each mechanism works, why a 2015 bug in a virtual floppy controller became a guest-to-host escape, how speculative-execution side channels cross the walls, and what confidential computing changes by encrypting guest memory even from the host.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">The cloud is one computer pretending to be thousands. The pretence is enforced in hardware and a thin layer of software.</h2>
+
+  <p class="drop">When you rent a server for an hour, you are almost never handed a physical machine. You get a <b>virtual machine</b>: a software-defined computer with its own memory, virtual disks and virtual network card, running on hardware that other customers also use. What stops your code from reading their memory is not good manners. It is the CPU refusing to let it.</p>
+
+  <p>Two families of technology do this work. A <b>hypervisor</b> runs below the guest operating systems and controls the real hardware; on x86 it uses extensions such as Intel VT-x and AMD-V, and on ARM the equivalent virtualisation extensions. <b>Containers</b> take a different route: many isolated environments share one Linux kernel, separated by namespaces and resource limits. Cloud platforms mix both — virtual machines as the outer wall, containers inside them <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">4</span><p class="l">privilege rings on x86, with the hypervisor now sitting below the kernel at the level often called ring −1</p></div>
+    <div class="stat"><span class="v">3</span><p class="l">NIST publications that frame this brief: SP 800-125 on full virtualisation, 800-125A on server virtualisation, and 800-190 on containers <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">2015</span><p class="l">VENOM, CVE-2015-3456, a buffer overflow in QEMU’s floppy controller that allowed a guest to break out to the host <a class="cite" href="#ref-8">[8]</a></p></div>
+    <div class="stat"><span class="v">2018</span><p class="l">Meltdown and Spectre showed that speculative execution can leak memory across privilege boundaries <a class="cite" href="#ref-9">[9]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Hypervisors isolate with hardware; containers isolate with the kernel.</b>A hypervisor is a smaller, more privileged boundary; a container escape is a kernel exploit away. Neither is wrong — they trade costs and trust differently.</span></li>
+    <li><span><b>The emulated devices are often the softest part.</b>VENOM lived in a floppy-disk controller that nobody needed. Every virtual device a hypervisor emulates is attack surface reachable from the guest.</span></li>
+    <li><span><b>Confidential computing moves the boundary inside the CPU.</b>AMD SEV-SNP and Intel TDX encrypt guest memory so even the host operator cannot read it — at the cost of disabling some host services and depending on CPU attestation.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="owners" aria-labelledby="h-owners">
+  <div class="ch-head"><span class="num">02</span><span>One machine, many owners</span></div>
+  <h2 id="h-owners">Sharing a processor is cheap. Sharing it safely is the engineering problem.</h2>
+
+  <p>An operating system already knows how to keep processes apart: each process runs in its own address space, and the CPU’s memory-management unit checks every access against page tables the kernel controls. Virtualisation extends the same idea by one level. A guest operating system thinks it controls the hardware and its own page tables, while the hypervisor owns the real page tables and decides which physical memory the guest may touch at all.</p>
+
+  <p>The same pattern applies to devices. A network card or disk controller normally writes directly into memory using direct memory access (DMA). If a guest could program a real device with arbitrary addresses, it could read or overwrite any memory on the machine. An <b>IOMMU</b> closes that hole: it translates device addresses just as the CPU’s memory unit translates program addresses, so a device assigned to one guest can only reach that guest’s memory.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — What each layer may see, and what bounds it</caption>
+      <thead><tr><th scope="col">Layer</th><th scope="col">Can access</th><th scope="col">Boundary that stops it</th></tr></thead>
+      <tbody>
+        <tr><td>Application</td><td>Its own address space and syscalls</td><td>Process isolation and kernel checks</td></tr>
+        <tr><td>Container</td><td>Its namespaces, and the host kernel via syscalls</td><td>Namespaces, cgroups, seccomp and kernel correctness <a class="cite" href="#ref-3">[3]</a></td></tr>
+        <tr><td>Guest virtual machine</td><td>Its guest physical memory and emulated devices</td><td>Hypervisor plus CPU second-level translation and IOMMU</td></tr>
+        <tr><td>Hypervisor</td><td>All physical memory and devices</td><td>Nothing on the machine — it is the root of this tree</td></tr>
+        <tr><td>Confidential guest</td><td>Its own memory, encrypted by the CPU</td><td>Memory encryption keys held by the CPU, not the host <a class="cite" href="#ref-10">[10]</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Each layer down trusts fewer of the layers above it. Notice that the hypervisor itself is trusted by everyone — which is exactly what confidential computing tries to change.</p>
+</section>
+
+<section class="chapter" id="walls" aria-labelledby="h-walls">
+  <div class="ch-head"><span class="num">03</span><span>How the walls are built</span></div>
+  <h2 id="h-walls">A lower privilege ring, a second set of page tables, and a gatekeeper for devices.</h2>
+
+  <p>When a guest executes an instruction that would affect the whole machine — changing page tables, acknowledging an interrupt, touching a device register — the CPU traps into the hypervisor, which decides whether to emulate the effect or refuse it. The mechanisms below make that arrangement fast enough to be practical.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The CPU gains a more privileged mode</h3>
+        <p>Intel VT-x and AMD-V add a host mode below the guest’s kernel. A virtual-machine control structure records the guest’s state; entering and leaving the guest are explicit operations the hardware manages.</p>
+      </div>
+      <div class="chips"><span class="chip">VMX root / non-root</span><span class="chip">AMD-V host / guest</span><span class="chip">ring −1</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>Memory is translated twice</h3>
+        <p>The guest’s own page tables map virtual addresses to guest-physical ones. A second layer — Intel EPT or AMD NPT — maps guest-physical addresses to real machine memory, so the guest cannot name a page that does not belong to it.</p>
+      </div>
+      <div class="chips"><span class="chip">guest page tables</span><span class="chip">EPT / NPT</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The IOMMU confines devices</h3>
+        <p>When a guest is given direct access to a network card or GPU, the IOMMU (Intel VT-d, AMD-Vi) translates the device’s DMA addresses through a table the hypervisor controls. A device can only write where its guest’s memory lives <a class="cite" href="#ref-4">[4]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">DMA remapping</span><span class="chip">VT-d / AMD-Vi</span><span class="chip">interrupt remapping</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Most devices are emulated, not passed through</h3>
+        <p>To keep guests portable, the hypervisor presents virtual devices — a virtual disk, a virtual network card — and services their requests in software. This is convenient and is also where several famous escapes have lived <a class="cite" href="#ref-8">[8]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">QEMU device models</span><span class="chip">virtio</span><span class="chip">paravirtual devices</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Containers skip all of this</h3>
+        <p>A container is one or more processes in a Linux host that see their own PID, network, mount and user namespaces, with CPU and memory caps from cgroups. The kernel is shared, so syscalls cross the boundary into the same kernel the host runs <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">namespaces</span><span class="chip">cgroups</span><span class="chip">seccomp</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: a hypervisor is a small operating system</p>
+    <p>A type 1 hypervisor such as Xen <a class="cite" href="#ref-6">[6]</a>, VMware ESXi or Microsoft Hyper-V runs directly on the hardware and is far smaller than a general-purpose OS — which is why it is considered a stronger boundary. KVM takes a different route: it is a module in the Linux kernel that turns the host Linux into a hypervisor, reusing the kernel’s scheduler and memory management. Smaller trusted code means fewer bugs to exploit, which is the whole argument for hardware isolation.</p>
+  </div>
+</section>
+
+<section class="chapter" id="containers" aria-labelledby="h-containers">
+  <div class="ch-head"><span class="num">04</span><span>Containers are not virtual machines</span></div>
+  <h2 id="h-containers">Containers share the kernel. That makes them fast, and makes the kernel the wall.</h2>
+
+  <p>The word “container” is often used as if it meant a small virtual machine. It does not. A container holds processes that run under the host kernel; what makes them feel like separate computers is a set of kernel features that hide parts of the system from them and limit what they can consume. NIST’s container security guide is explicit that this difference changes the threat model <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Namespaces</span>
+      <h3>What a process can see</h3>
+      <p>PID, mount, network, IPC, UTS and user namespaces give a container its own view of processes, filesystems, interfaces and identities. A process inside sees a small world, not necessarily a small set of rights.</p>
+      <span class="pill">Visibility</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Cgroups</span>
+      <h3>What a process can use</h3>
+      <p>Control groups account for and cap CPU, memory, I/O and process counts. They are about resource fairness and stopping a runaway tenant, not about secrecy.</p>
+      <span class="pill">Resources</span>
+    </div>
+    <div class="card">
+      <span class="r">Seccomp and capabilities</span>
+      <h3>What a process may ask</h3>
+      <p>Seccomp filters restrict which system calls a container may make; Linux capabilities split root’s powers into pieces. Dropping the defaults — no <code>CAP_SYS_ADMIN</code>, a read-only root filesystem, a non-root user — is the bulk of container hardening.</p>
+      <span class="pill">Syscalls</span>
+    </div>
+  </div>
+
+  <p>The practical consequence: if a container process finds a kernel vulnerability that crosses namespaces, it may reach the host — and from the host, every other container. Running containers inside their own virtual machines adds the hypervisor boundary, which is why managed container services increasingly do exactly that. For tenants who need strong isolation between untrusted workloads, a virtual machine per workload or a sandboxed runtime is the safer default <a class="cite" href="#ref-2">[2]</a>.</p>
+</section>
+
+<section class="chapter" id="cracks" aria-labelledby="h-cracks">
+  <div class="ch-head"><span class="num">05</span><span>Where the walls crack</span></div>
+  <h2 id="h-cracks">A boundary is code. Code has bugs — and some leaks do not respect the boundary at all.</h2>
+
+  <p>Virtualisation boundaries have held up against decades of attack, but the failures are instructive. They cluster in three places: emulated devices, the microarchitecture of the CPU itself, and the hypervisor’s configuration.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2015</span><h3>VENOM and the virtual floppy</h3></div>
+      <p>Researchers found a buffer overflow in the floppy-disk controller emulation of QEMU, the device-model code used by many hypervisors. Because the floppy device was present in common configurations, a privileged guest could send crafted commands to the emulated controller and, in the worst case, execute code on the host <a class="cite" href="#ref-8">[8]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Every emulated device is attack surface reachable from the guest. Remove virtual hardware a guest does not need, and patch hypervisors like the internet-facing software they are.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2018</span><h3>Spectre and Meltdown</h3></div>
+      <p>Speculative execution lets a processor guess ahead and roll back when it guesses wrong — but the cache effects of the guess survive. Meltdown let user programs read kernel memory on affected Intel chips; Spectre let an attacker fool a victim’s branch predictor across privilege boundaries. Both crossed the isolation lines operating systems and hypervisors depend on <a class="cite" href="#ref-9">[9]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Architectural boundaries are not enough when timing leaks data. Keep CPUs, microcode and hypervisors patched, and treat “shared CPU” as a genuine sharing of physical resources.</div>
+    </article>
+  </div>
+
+  <p><b>Confidential computing</b> is the industry’s answer to a different question: what if the operator of the machine should not be trusted either? With AMD SEV-SNP, Intel TDX <a class="cite" href="#ref-7">[7]</a> or ARM’s Realm architecture, guest memory is encrypted by the CPU, and the guest’s private key material never leaves the processor. The hypervisor can schedule and allocate memory but reads only ciphertext, and a remote party can check the hardware’s attestation before sending secrets to the guest <a class="cite" href="#ref-5">[5]</a> <a class="cite" href="#ref-10">[10]</a>.</p>
+
+  <div class="checkblock">
+  <h3 class="subhead">A seven-point checklist</h3>
+  <ol class="check">
+    <li><b>Install hypervisor and firmware updates as security updates.</b>Escape vulnerabilities and CPU side-channel mitigations arrive exactly this way.</li>
+    <li><b>Remove virtual devices your guests do not use.</b>Every emulated disk, floppy, USB or serial controller is another parser reachable from the guest.</li>
+    <li><b>Enable and configure the IOMMU before passing devices through.</b>Without DMA remapping, a passed-through device can reach memory outside its guest <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li><b>Harden container defaults.</b>Run as non-root, drop Linux capabilities, apply a seccomp profile, mount the root filesystem read-only, and set cgroup memory and CPU limits <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><b>Put untrusted workloads in virtual machines.</b>When tenants do not trust each other, do not rely on a shared kernel as the only wall between them.</li>
+    <li><b>Keep hosts minimal and patched.</b>A hypervisor with no unused services and current kernel has less for a guest to attack than one carrying a full management stack.</li>
+    <li><b>Consider confidential computing for secrets that must outlive host trust.</b>Attest the guest before provisioning keys, and understand which services the encryption removes from the host’s reach <a class="cite" href="#ref-10">[10]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Isolation is not a property of the box. It is a boundary that has to be built, patched and rebuilt.</h2>
+
+  <p>Virtualisation is one of the quiet foundations of modern computing. It lets a data centre behave like a pool of interchangeable machines, lets an operating system be rebooted without moving hardware, and lets a phone keep one app out of another’s memory. The CPU and an IOMMU do most of the work; a thin layer of privileged software makes it usable.</p>
+
+  <p>Its limits are equally concrete. The hypervisor is trusted, so its device models and its update discipline matter. Containers share a kernel, so the kernel is the boundary. And some leakage — thermal, timing, speculative — escapes the software model entirely. Confidential computing narrows who has to be trusted by moving the boundary into the processor itself. Used with honesty about where the walls are thin, these are strong tools; treated as magic, they are a false sense of security.</p>
+
+  <blockquote class="pullquote">“The wall is real. <em>But it is made of code.</em>”<span>Why isolation has to be maintained, not assumed</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Patch the boundary. Choose it deliberately. Do not hand it more trust than it earns.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Guidance, kernel documentation and research papers. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">Scarfone, K., Souppaya, M., Hoffman, P., <i>NIST SP 800-125 — Guide to Security for Full Virtualization Technologies</i> (NIST, January 2011).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/125/final">csrc.nist.gov/pubs/sp/800/125/final</a></span></li>
+    <li id="ref-2">Souppaya, M., Morello, J., Scarfone, K., <i>NIST SP 800-125A — Security Recommendations for Server-based Hypervisor Platforms</i> (NIST, June 2018).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/125/a/final">csrc.nist.gov/pubs/sp/800/125/a/final</a></span></li>
+    <li id="ref-3">Souppaya, M., Morello, J., Scarfone, K., <i>NIST SP 800-190 — Application Container Security Guide</i> (NIST, September 2017).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/190/final">csrc.nist.gov/pubs/sp/800/190/final</a></span></li>
+    <li id="ref-4">Linux kernel documentation, <i>KVM — Kernel Virtual Machine</i> and <i>Generic IOMMU</i> documentation.<span class="u"><a href="https://docs.kernel.org/virt/kvm/index.html">docs.kernel.org/virt/kvm</a></span></li>
+    <li id="ref-5">Xen Project, <i>Xen Security Policy and Advisories</i>.<span class="u"><a href="https://xenproject.org/security-policy/">xenproject.org/security-policy</a></span></li>
+    <li id="ref-6">AMD, <i>AMD Secure Encrypted Virtualization (SEV)</i> — developer documentation.<span class="u"><a href="https://www.amd.com/en/developer/sev.html">amd.com/en/developer/sev</a></span></li>
+    <li id="ref-7">Intel, <i>Intel Trust Domain Extensions (TDX)</i> — overview.<span class="u"><a href="https://www.intel.com/content/www/us/en/developer/tools/trust-domain-extensions/overview.html">intel.com — Trust Domain Extensions</a></span></li>
+    <li id="ref-8">NIST National Vulnerability Database, <i>CVE-2015-3456 — QEMU floppy disk controller buffer overflow (VENOM)</i> (2015).<span class="u"><a href="https://nvd.nist.gov/vuln/detail/CVE-2015-3456">nvd.nist.gov/vuln/detail/CVE-2015-3456</a></span></li>
+    <li id="ref-9">Kocher, P., Genkin, D., Gruss, D., et al., <i>“Spectre Attacks: Exploiting Speculative Execution”</i>; Lipp, M., et al., <i>“Meltdown”</i> (2018).<span class="u"><a href="https://spectreattack.com/">spectreattack.com</a></span></li>
+    <li id="ref-10">Intel, <i>Intel TDX — Trust Domain Extensions whitepaper</i>; AMD, <i>SEV-SNP: Strengthening VM Isolation with Integrity Protection and More</i> (white paper, AMD).<span class="u"><a href="https://www.amd.com/content/dam/amd/en/documents/epyc-business-docs/white-papers/SEV-SNP-strengthening-vm-isolation-with-integrity-protection-and-more.pdf">amd.com — SEV-SNP white paper (PDF)</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Walls inside the machine</b> — Research · Hardware series, Vol. 16</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“virtualization”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Walls inside the machine — Vol. 16 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

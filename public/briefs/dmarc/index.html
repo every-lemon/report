@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Proof of sender — DMARC, SPF and DKIM | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on email authentication: how SPF, DKIM and DMARC bind a message to its domain, what each policy enforces, and where impersonation still gets through.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 03 — Proof of sender</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 03 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Proof of <em>sender.</em></h1>
+  <p class="cover-lede">How DMARC, SPF and DKIM stop email impersonation — <b>and why they still can’t stop every fake.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="6aa0d92ee66b3edb3d8b74b3e02a7d38cde1390742c7e072a9b7192760515966" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word dmarc"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“dmarc”), all 256 output bits, one bit per cell. A mailed message carries no proof of who sent it unless three DNS records say so.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>9 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The whole case in one page</span></span></a>
+    <a href="#trust"><span class="n">02</span><span><span class="t">Email was built on trust</span><span class="d">Why anyone can claim to be anyone, and the three standards that answer it</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How the three checks fit together</span><span class="d">SPF, DKIM, alignment — and the policy that ties them to a domain</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">Where it still breaks</span><span class="d">Forwarding, lookalike domains, p=none and the mail that never gets checked</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">The records to publish, the rollout order and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">What authentication can and cannot promise</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs, guidance and standards documents</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers the three DNS-based standards that protect a domain’s good name in email — SPF, DKIM and DMARC — plus the reports and extensions that make them usable at scale. It does not cover content filtering or anti-malware scanning.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>The email system has no built-in way to prove who sent a message: the protocol that carries mail lets any sender write any return address. Three published standards build that proof on top. SPF lists which servers may send for a domain. DKIM adds a cryptographic signature each sender can verify. DMARC asks the recipient to check that at least one of those results lines up with the visible sender domain, and tells them what to do when it doesn’t. This brief explains how the three work together, where impersonation still succeeds, and how to roll out authentication without breaking legitimate mail.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">Your domain is only as trustworthy as the records you publish about it.</h2>
+
+  <p class="drop">Email was designed in an era of small, mutually trusting networks. Any server can connect to any mail server and claim to be sending on behalf of anyone. That openness is why email still works between millions of independent systems — and why a forged message from your bank, your boss or your government looks exactly like a real one in the inbox.</p>
+
+  <p><b>Email authentication</b> patches that gap with three standards evaluated one after another. <b>SPF</b> answers “is this server allowed to send for that domain?” using a list published in DNS. <b>DKIM</b> answers “was this message signed by someone holding the domain’s key, and has it changed since?” using a digital signature in the headers. <b>DMARC</b> makes both checks meaningful: it asks the receiver to verify that an authenticated identifier <i>aligns</i> with the domain the person actually sees, and it publishes a policy saying what to do with mail that fails <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">3</span><p class="l">standards in the chain — SPF, DKIM and DMARC — each published as its own RFC</p></div>
+    <div class="stat"><span class="v">2</span><p class="l">alignment modes in DMARC: <code>relaxed</code>, which allows subdomains, and <code>strict</code>, which requires an exact match <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">3</span><p class="l">DMARC policies a domain can publish: <code>none</code>, <code>quarantine</code> and <code>reject</code> <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">10</span><p class="l">DNS lookup mechanisms SPF allows while evaluating a single record — more fails the check <a class="cite" href="#ref-2">[2]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Authentication protects a domain, not a message’s content.</b> SPF, DKIM and DMARC make it hard to forge a sender address. They say nothing about whether the words are true, the links are safe, or the sender was tricked into writing them.</span></li>
+    <li><span><b>DMARC is the part that changes behaviour.</b> SPF and DKIM alone can pass while a completely different domain sits in the “From” line. Alignment closes that gap, and the published policy tells receivers to quarantine or reject failures.</span></li>
+    <li><span><b>Move from <code>p=none</code> to <code>reject</code> deliberately.</b> Most safe deployments watch DMARC reports first, fix every legitimate sender that fails, and only then tighten the policy. Skipping straight to reject breaks newsletters, booking systems and internal tools.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="trust" aria-labelledby="h-trust">
+  <div class="ch-head"><span class="num">02</span><span>Email was built on trust</span></div>
+  <h2 id="h-trust">The protocol lets any server claim to be any domain.</h2>
+
+  <p>Simplified Mail Transfer Protocol carries a message’s <code>From:</code> header as a claim, not a fact. Nothing in the base protocol proves that the server delivering a message from <code>payments@yourbank.example</code> has any connection to <code>yourbank.example</code>. For years the only defence was that spammers were easy to spot — eventually not, as forged mail grew indistinguishable from real mail.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — The three standards and the question each one answers</caption>
+      <thead><tr><th scope="col">Standard</th><th scope="col">Published in</th><th scope="col">Question it answers</th><th scope="col">What it does not do</th></tr></thead>
+      <tbody>
+        <tr><td>SPF</td><td>DNS TXT record</td><td>Which IP addresses may send mail for this domain?</td><td>Does not survive forwarding; does not check the visible From domain by itself.</td></tr>
+        <tr><td>DKIM</td><td>DNS TXT record with a public key</td><td>Was this message signed by the domain named in its signature, and is it intact?</td><td>Does not say the sender was allowed to use that domain in the From header.</td></tr>
+        <tr><td>DMARC</td><td>DNS TXT record at <code>_dmarc</code></td><td>Do SPF or DKIM pass <i>aligned</i> with the visible From domain — and if not, what should be done?</td><td>Does not authenticate the message body or stop a lookalike domain from authenticating itself.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Read down the columns: each standard adds one layer, and DMARC is the one that turns the other two into a decision.</p>
+
+  <p>The scale of the problem made the patch urgent. Every day billions of messages arrive claiming to come from domains they have nothing to do with. When one of them lands on an invoice, a password reset or an executive’s calendar, the cost is measured in transfers or credential theft, not spam volume.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2016</span><h3>Business email compromise becomes a board-level problem</h3></div>
+      <p>Forged invoices and fake CEO requests, sent from domains with no DMARC record at all, began extracting unusually large transfers from companies. The FBI’s public advisories have tracked the category for a decade as the most costly form of internet crime.</p>
+      <div class="lesson"><b>Lesson</b>Nothing in a forged message is hard to fake; only an authenticated domain makes the sender name mean anything.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2020</span><h3>Trusted platforms as a sending route</h3></div>
+      <p>When attackers send through large, legitimate email services, SPF and DKIM pass for the provider’s own domains. Only alignment with the visible From domain forces the receiver to decide whether that sender was actually authorised for it.</p>
+      <div class="lesson"><b>Lesson</b>“The sending server is reputable” is not the same as “this domain sent the message”. DMARC asks the second question.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How the three checks fit together</span></div>
+  <h2 id="h-works">Authorise the route, sign the message, then check that the name matches.</h2>
+
+  <p>The checks run at the receiving server after the message arrives and before it is placed in the inbox. SPF and DKIM can each pass or fail on their own; DMARC combines them by requiring at least one pass that is aligned with the domain in the <code>From:</code> header, then applies the domain’s published policy.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>SPF: check the sending server</h3>
+        <p>The receiver looks up the domain from the SMTP envelope sender, retrieves its SPF record and tests the connecting IP against the list. The result is a pass or fail for that route only.</p>
+      </div>
+      <div class="chips"><span class="chip">envelope sender</span><span class="chip">IP allowlist</span><span class="chip">10 lookup limit</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>DKIM: verify the signature</h3>
+        <p>The receiver finds the <code>DKIM-Signature</code> header, fetches the public key published under the selector name, and checks that the signature covers the message hashes.</p>
+      </div>
+      <div class="chips"><span class="chip">d= domain</span><span class="chip">s= selector</span><span class="chip">hash check</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>DMARC: require alignment</h3>
+        <p>The domain in the visible <code>From:</code> header must match an authenticated identifier. Under relaxed alignment a subdomain counts; under strict alignment it must be identical.</p>
+      </div>
+      <div class="chips"><span class="chip">From: domain</span><span class="chip">relaxed</span><span class="chip">strict</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Apply the published policy</h3>
+        <p>If nothing aligned passed, the domain’s <code>p=</code> setting says what the receiver should do: nothing, quarantine the message, or reject it outright.</p>
+      </div>
+      <div class="chips"><span class="chip">p=none</span><span class="chip">p=quarantine</span><span class="chip">p=reject</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Report back</h3>
+        <p>Receivers send aggregate reports to the address in the DMARC record, showing per-sender pass and fail counts. This feedback is what makes a safe rollout possible.</p>
+      </div>
+      <div class="chips"><span class="chip">aggregate XML</span><span class="chip">rua=</span><span class="chip">failure reports</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: alignment</p>
+    <p>SPF alone proves that <i>some</i> server was allowed to send for <i>some</i> domain. DKIM alone proves that <i>some</i> key signed the message. <b>DMARC asks whether either authenticated domain equals the one the reader sees in the From line.</b> Without that comparison, a phisher could send a perfectly valid, SPF-passing and DKIM-signed message from a lookalike domain of their own.</p>
+    <div class="formula" role="img" aria-label="DMARC passes when SPF or DKIM passes, and the authenticated domain aligns with the From domain">DMARC pass = (SPF pass OR DKIM pass) AND aligned(authenticated domain, From domain)</div>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>Where it still breaks</span></div>
+  <h2 id="h-limits">A verified domain is not the same as a trustworthy sender.</h2>
+
+  <p>Email authentication raises the cost of impersonating a domain substantially. It does not make phishing disappear, and it creates a few failure modes of its own. The list below is what breaks most often in practice.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What DMARC stops</span>
+      <h3>Forged senders</h3>
+      <ul>
+        <li>Messages that claim your exact domain without authorisation</li>
+        <li>Envelope and From-address spoofing</li>
+        <li>Bulk impersonation of brands that publish <code>p=reject</code></li>
+        <li>Unintended sending from old marketing tools</li>
+      </ul>
+      <span class="eg">Attackers must find another way in</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What DMARC does not stop</span>
+      <h3>Everything around the sender</h3>
+      <ul>
+        <li>Lookalike domains that publish their own valid records</li>
+        <li>Compromised real accounts sending from the real domain</li>
+        <li>Spoofed display names that ignore the address entirely</li>
+        <li>Unicode and hyphen tricks in the domain name</li>
+      </ul>
+      <span class="eg">The doorbell is verified; the person at it may not be</span>
+    </div>
+  </div>
+
+  <p><b>Forwarding breaks SPF but not DKIM.</b> When a mailing list or a university alias forwards a message, the sending IP changes and SPF fails — which is why DMARC accepts either check. DKIM signatures are designed to survive forwarding, provided the forwarder does not alter signed headers.</p>
+
+  <p><b>“<code>p=none</code> forever” is the most common half-measure.</b> A domain that publishes only monitoring mode asks receivers to do nothing about failures. It produces reports and good intentions, but no protection. The point of the exercise is to reach <code>quarantine</code> or <code>reject</code>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Gap 01</span>
+      <h3>Lookalike domains</h3>
+      <p><code>yourbank-support.example</code> can publish perfect SPF, DKIM and DMARC records for itself. Every check passes because the attacker controls the whole domain.</p>
+      <span class="pill">Use registrant protections</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Gap 02</span>
+      <h3>Subdomain blind spots</h3>
+      <p>By default the <code>_dmarc</code> record applies to subdomains too, but a separate record on an unmonitored subdomain can override it — and old forgotten subdomains are easy to spoof.</p>
+      <span class="pill">Audit every subdomain</span>
+    </div>
+    <div class="card">
+      <span class="r">Gap 03</span>
+      <h3>Reports nobody reads</h3>
+      <p>Aggregate reports arrive as XML from dozens of receivers. Without a tool to parse them, the disagreements that block a policy upgrade stay invisible.</p>
+      <span class="pill">Parse from day one</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Publish SPF and DKIM first, monitor with DMARC, then tighten to reject.</h2>
+
+  <p>The sequence matters more than the syntax. Each step gives you evidence that the next one is safe. A domain that jumps straight to <code>p=reject</code> usually discovers its legitimate senders the hard way, when invoices stop arriving.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>DNS · the three records for example.com</span><span><b>zone file</b></span></div>
+<pre><span class="c">; SPF — the servers allowed to send for the domain</span>
+example.com.        TXT  <span class="s">"v=spf1 include:_spf.example-mail.example -all"</span>
+
+<span class="c">; DKIM — the public key published under a selector</span>
+selector2026._domainkey.example.com.  TXT  <span class="s">"(published by your mail provider; keep the p= key intact)"</span>
+
+<span class="c">; DMARC — monitor first, then tighten p= to quarantine or reject</span>
+_dmarc.example.com. TXT  <span class="s">"v=DMARC1; p=none; rua=mailto:dmarc-reports@example.com; adkim=r; aspf=r; pct=100"</span></pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>List every system that sends email as your domain.</b>Payroll, ticketing, CRM, monitoring alerts and the office printer all need to be in SPF or DKIM-signed before enforcement.</li>
+    <li><b>Keep SPF under the ten-lookup limit and end it with <code>-all</code>.</b>Every <code>include</code>, <code>a</code>, <code>mx</code>, <code>ptr</code>, <code>exists</code> and <code>redirect</code> counts; a record that overflows fails with <code>permerror</code>.</li>
+    <li><b>Sign outgoing mail with DKIM using a rotated selector.</b>Publish the new selector before switching the signer, and keep the old key online for a week or two so in-flight mail still verifies.</li>
+    <li><b>Start DMARC at <code>p=none</code> with a reporting address and actually read the reports.</b>Fix every legitimate source that fails alignment before changing the policy.</li>
+    <li><b>Tighten to <code>p=quarantine</code>, then <code>p=reject</code>, once reports show only authorised senders.</b>Add <code>sp=reject</code> so unmonitored subdomains cannot be spoofed through the parent record.</li>
+    <li><b>Protect all related domains and subdomains, not just the primary.</b>Park unused domains with a reject policy; a forgotten marketing subdomain is the easiest spoofing target you own.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Make the sender name mean something again.</h2>
+
+  <p>SPF, DKIM and DMARC are not glamorous. They are three text records in DNS and a feedback loop that takes weeks to tune. Together they close the oldest hole in email — the ability to write any return address and be believed — for a domain willing to publish what it sends.</p>
+
+  <p>What they cannot do is decide whether a message is honest. A lookalike domain passes every check. A compromised account sends legitimate mail. So authentication belongs alongside user training, link inspection and a healthy suspicion of unexpected invoices — not instead of them.</p>
+
+  <blockquote class="pullquote">“Authentication proves the domain. <em>You still have to judge the message.</em>”<span>The limit of DMARC, in one line</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Publish the records. Read the reports. Move to reject.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Published standards and official guidance. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>Crocker, Hansen &amp; Kucherawy, <i>RFC 7489 — Domain-based Message Authentication, Reporting, and Conformance (DMARC)</i> (IETF, March 2015).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc7489">rfc-editor.org/rfc/rfc7489</a></span></li>
+    <li>Kitterman, <i>RFC 7208 — Sender Policy Framework (SPF) for Authorizing Use of Domains in Email</i> (IETF, April 2014).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc7208">rfc-editor.org/rfc/rfc7208</a></span></li>
+    <li>Crocker, Hansen &amp; Kucherawy, <i>RFC 6376 — DomainKeys Identified Mail (DKIM) Signatures</i> (IETF, September 2011).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6376">rfc-editor.org/rfc/rfc6376</a></span></li>
+    <li>Kucherawy &amp; Crocker, <i>RFC 8601 — Message Header Field for Indicating Message Authentication Status</i> (IETF, May 2019).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8601">rfc-editor.org/rfc/rfc8601</a></span></li>
+    <li>Rose &amp; Stromberg, <i>RFC 8617 — The Authenticated Received Chain (ARC) Protocol</i> (IETF, July 2019).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8617">rfc-editor.org/rfc/rfc8617</a></span></li>
+    <li>NIST, <i>SP 800-177 Rev. 1 — Trustworthy Email</i> (2019).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/177/r1/final">csrc.nist.gov/pubs/sp/800/177/r1/final</a></span></li>
+    <li>dmarc.org, <i>Resources and overview</i>.<span class="u"><a href="https://dmarc.org/resources/">dmarc.org/resources/</a></span></li>
+    <li>CISA, <i>DMARC</i>.<span class="u"><a href="https://www.cisa.gov/dmarc">cisa.gov/dmarc</a></span></li>
+    <li>FTC, <i>Business Email Compromise</i> consumer and business guidance.<span class="u"><a href="https://www.ftc.gov/business-guidance/small-businesses/cybersecurity/business-email-compromise">ftc.gov/business-guidance</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Proof of sender</b> — Research · Internet safety series, Vol. 03</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“dmarc”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Proof of sender — Vol. 03 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

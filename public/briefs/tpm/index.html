@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The root of trust — TPMs, secure enclaves and hardware keys | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A hardware research brief on the trusted platform module and secure enclave: how a chip keeps keys that never leave it, how measured boot and disk encryption use it, and what it cannot protect.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 07 — The root of trust</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Hardware series <span class="dot-sep" aria-hidden="true">·</span> Vol. 07 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>The root of <em>trust.</em></h1>
+  <p class="cover-lede">How the TPM and secure enclave keep keys safe inside your device — <b>and what they cannot protect.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="533541fb465a0bddd5cce85fd0f36bcb0272f63e43de3cdd080be2e22ff46b85" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word tpm"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“tpm”), all 256 output bits, one bit per cell. A trusted platform module is a small computer whose only job is to keep a secret.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>9 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The hardware root of trust in one page</span></span></a>
+    <a href="#why"><span class="n">02</span><span><span class="t">Why software alone is not enough</span><span class="d">Keys in memory, malware in the operating system, and the boundary hardware draws</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How a TPM works</span><span class="d">Endorsement keys, sealed secrets, platform configuration registers and measured boot</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">Where hardware trust stops</span><span class="d">Unlocked sessions, physical attacks, firmware and supply chains</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Turn on the features, protect the PIN, and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">What a chip can keep safe — and what it never can</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Specifications, platform documentation and guidance</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This hardware brief covers the trusted platform module (TPM 2.0) as found in PCs and servers, and its counterparts in mobile devices and laptops — Apple’s Secure Enclave, Android’s hardware-backed keystore and integrated firmware security modules. It focuses on key protection, measured boot and disk encryption.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Most of what protects a device lives in software: the operating system, the browser, the disk encryption stack. But software can be infected, and any key that sits in ordinary memory can be read by malware running as the user. A trusted platform module is a separate chip built to keep secrets in hardware — generating keys that never leave it, using them only on request, and releasing sealed data only when the machine’s boot state matches what was recorded. This brief explains what a TPM and secure enclave actually do, how measured boot and disk encryption rely on them, where physical and firmware attacks defeat them, and how to configure them so that disk encryption is worth switching on.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">A small computer whose only job is to keep a secret.</h2>
+
+  <p class="drop">Ask where a laptop’s disk encryption key lives and the honest answer is: in the same computer as everything else, until a small dedicated chip makes sure it does not. A <b>trusted platform module</b> (TPM) is a separate component on the motherboard with its own processor, memory and cryptographic engine. It generates keys internally, and those keys are designed never to leave the chip in usable form. The operating system can ask it to encrypt, decrypt or sign with a key; it cannot ask for a copy.</p>
+
+  <p>The same idea appears under different names across devices. PCs and servers use TPM 2.0 chips, standalone or built into firmware. Apple devices have the <b>Secure Enclave</b>, a separate processor inside the system-on-chip. Android phones combine a hardware-backed keystore with a StrongBox or tamper-resistant element on many models. All of them serve as a <b>root of trust</b>: the place where verification starts and where secrets stay when the main system is compromised.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">24</span><p class="l">platform configuration registers in a PC client TPM, each tracking the measurement of one boot component <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">2.0</span><p class="l">the current TPM specification, published by the Trusted Computing Group and used across Windows, Linux and servers</p></div>
+    <div class="stat"><span class="v">1</span><p class="l">endorsement key per TPM, created inside the chip at manufacture as its root identity</p></div>
+    <div class="stat"><span class="v">0</span><p class="l">copies of a sealed secret released when the boot measurements do not match the expected state</p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>A TPM does not defend the operating system from malware.</b>It protects keys and secrets so that malware which never gains cryptographic access cannot read them. If the attacker controls the running system and the user unlocks the key on request, the chip will still do its job for the attacker.</span></li>
+    <li><span><b>Measured boot and sealing are the real security contribution.</b>At startup the chip records hashes of each boot stage. A disk-encryption key can be sealed so it is released only if those measurements match the expected, unmodified configuration.</span></li>
+    <li><span><b>The PIN is a real key, not a formality.</b>A TPM with a trivial PIN and no rate limiting turns a lost laptop into a guessable encryption key. Use a strong PIN or a companion factor, and pair it with anti-hammering protections.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="why" aria-labelledby="h-why">
+  <div class="ch-head"><span class="num">02</span><span>Why software alone is not enough</span></div>
+  <h2 id="h-why">Any key a program can use, malware running as that program can use too.</h2>
+
+  <p>On a laptop without a root of trust, the disk encryption key is held in memory once the system has booted, and the disk encryption software will decrypt anything the logged-in user opens. Malware that runs with the user’s privileges can do exactly the same. The operating system can store keys in protected memory and try to hide them, but it shares a processor with the attacker’s code.</p>
+
+  <p>Hardware changes the shape of the problem. A TPM is a separate chip with its own memory. A secret sealed to it can be cryptographically bound to the platform’s boot state and only released when that state is re-measured correctly. The key can be generated inside the chip and marked non-exportable, so even a fully compromised operating system can only ask the chip to use it — and the chip can be told to require a PIN before it does.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — What a hardware root of trust adds to software protection</caption>
+      <thead><tr><th scope="col">Threat</th><th scope="col">Software-only key</th><th scope="col">Key held by a TPM or enclave</th></tr></thead>
+      <tbody>
+        <tr><td>Disk stolen from a powered-off laptop</td><td>Protected only if encryption is enabled and the key is not stored nearby</td><td>Key is sealed to the chip; absent chip or altered boot state means no release</td></tr>
+        <tr><td>Malware running as the logged-in user</td><td>Can read the key from memory or ask the OS to decrypt files</td><td>Can ask the chip to decrypt while the session is unlocked, but cannot extract the key itself</td></tr>
+        <tr><td>Boot loader or firmware tampering</td><td>Operating system cannot reliably tell that the boot path changed</td><td>Measured boot records each stage; changed measurements prevent sealed secrets from releasing</td></tr>
+        <tr><td>Remote attacker with no code execution</td><td>Protected by the operating system’s authentication</td><td>Protected the same way, with device identity anchored in the chip</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Hardware closes the offline and boot-integrity gaps. It does not close the gap between a user and a running session.</p>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How a TPM works</span></div>
+  <h2 id="h-works">Generate inside, record the boot, and release only when the state matches.</h2>
+
+  <p>A TPM 2.0 provides a small set of cryptographic services behind a command interface: generate random numbers, create keys, sign, encrypt, hash and store. Keys are organised by a hierarchy, each rooted in a seed that exists only inside the chip. The <b>endorsement hierarchy</b> identifies the TPM itself and is used for attestation; the <b>storage hierarchy</b> holds keys the owner creates; a <b>null hierarchy</b> provides ephemeral secrets <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The chip starts measuring</h3>
+        <p>From the first instruction executed, each boot stage hashes the next component — firmware, boot loader, kernel — and extends the hash into a platform configuration register before handing control on.</p>
+      </div>
+      <div class="chips"><span class="chip">PCR 0–7</span><span class="chip">firmware</span><span class="chip">boot stages</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>Records are extended, not overwritten</h3>
+        <p>Each measurement updates a register by hashing its old value together with the new one. The final value is a fingerprint of the whole chain and cannot be rewound to hide a change.</p>
+      </div>
+      <div class="chips"><span class="chip">PCR = hash(old ∥ new)</span><span class="chip">tamper-evident</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The disk key is sealed to a policy</h3>
+        <p>When disk encryption is enabled, the volume key is sealed to the TPM with a policy that names the expected register values and, optionally, requires a PIN.</p>
+      </div>
+      <div class="chips"><span class="chip">sealed blob</span><span class="chip">PCR policy</span><span class="chip">PIN</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>On boot, the chip compares</h3>
+        <p>When the operating system asks to unseal the key, the TPM checks that the current register values satisfy the policy — and that any PIN authorisation is correct.</p>
+      </div>
+      <div class="chips"><span class="chip">policy check</span><span class="chip">PIN check</span><span class="chip">rate limit</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Release only on a match</h3>
+        <p>If everything matches, the volume key is returned for that boot and disk encryption proceeds. If anything changed, the secret stays sealed and recovery uses a separate recovery key.</p>
+      </div>
+      <div class="chips"><span class="chip">unsealed</span><span class="chip">or recovery key</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: sealing and attestation</p>
+    <p><b>Sealing</b> binds data to the software state of the machine, so it can be unlocked only by an unmodified boot. <b>Attestation</b> lets the TPM sign a report of its current register values, so a remote server can check that a device is running the software it claims. Together they turn the chip into a witness for the state of the platform, not just a vault for keys.</p>
+    <p>A TPM can also help resist guessing: TPM 2.0 dictionary-attack logic locks out further authorisation attempts after repeated failures, turning a hardware PIN into something that cannot be brute-forced offline across unlimited restarts.</p>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>Where hardware trust stops</span></div>
+  <h2 id="h-limits">The chip keeps the key. It cannot stop someone using it while the door is open.</h2>
+
+  <p>A root of trust is a boundary in hardware, and every boundary has a physical edge. Some attacks cross it with laboratory equipment; others never need to, because they act after the user has unlocked the device.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What the chip protects well</span>
+      <h3>Keys at rest and boot integrity</h3>
+      <ul>
+        <li>Disk encryption keys sealed to the platform state</li>
+        <li>Non-exportable signing and authentication keys</li>
+        <li>Detection of boot-path tampering via measured boot</li>
+        <li>Rate-limited PIN and password authorisation</li>
+      </ul>
+      <span class="eg">Protection when the device is off or the boot chain is altered</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What it cannot cover</span>
+      <h3>An unlocked, compromised session</h3>
+      <ul>
+        <li>Malware requesting decryption as the logged-in user</li>
+        <li>Keys released into memory once the OS has booted</li>
+        <li>Weak or shoulder-surfed PINs without a second factor</li>
+        <li>Firmware flaws in the code that talks to the chip</li>
+      </ul>
+      <span class="eg">The lock is bypassed by opening it</span>
+    </div>
+  </div>
+
+  <p><b>Physical attacks are real but expensive.</b> Researchers have recovered disk encryption keys on laptops by reading the bus between the CPU and the TPM after disabling the ordinary protections, and cold-boot and bus-probing attacks target keys that have been copied to memory. These attacks typically require possession of the device and specialised equipment, which is why best practice is a strong PIN or second factor rather than measured-boot-only unlocking.</p>
+
+  <p><b>Firmware is part of the trust chain.</b> A TPM measures the boot code that runs before it, but the code that talks to the TPM is itself software. Firmware vulnerabilities and tampered updates have been used to defeat or bypass hardware-backed protection. Secure Boot, signed firmware updates and TPM firmware updates matter as much as the chip’s specification.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Gap 01</span>
+      <h3>Evil maid</h3>
+      <p>An attacker with brief physical access can try to alter the boot loader or add a key logger. Measured boot blocks the sealed key from releasing, so the attack fails unless the measurement policy was lax.</p>
+      <span class="pill">Seal to PCRs</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Gap 02</span>
+      <h3>Vulnerable interfaces</h3>
+      <p>Connectors such as Thunderbolt and PCIe can allow direct memory access if the IOMMU and kernel protections are not configured. Hardware roots of trust assume the platform’s other security features are on.</p>
+      <span class="pill">Use DMA protections</span>
+    </div>
+    <div class="card">
+      <span class="r">Gap 03</span>
+      <h3>Supply chain</h3>
+      <p>Endorsement keys and firmware are established before you receive the device. Validating that chain starts with buying from reputable vendors and keeping firmware updated.</p>
+      <span class="pill">Update firmware</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Turn it on, give it a real PIN, and test recovery before you need it.</h2>
+
+  <p>For most users and organisations the TPM is already present. The practical work is configuration: enable measured boot and disk encryption with the chip’s protection, require a strong PIN or companion factor so possession of the laptop alone is not enough, and verify that recovery keys are stored somewhere safe and readable.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Windows</span>
+      <h3>BitLocker + TPM</h3>
+      <p>Seal the volume key to the TPM with PCR validation, require a startup PIN or USB key, and back up the recovery key to a controlled location.</p>
+      <span class="pill">TPM + PIN</span>
+    </div>
+    <div class="card">
+      <span class="r">macOS</span>
+      <h3>Secure Enclave + FileVault</h3>
+      <p>Keys are wrapped with the Secure Enclave; FileVault with a strong login password protects the volume at rest. Keep an institutional recovery key where it can be found.</p>
+      <span class="pill">FileVault on</span>
+    </div>
+    <div class="card">
+      <span class="r">Linux</span>
+      <h3>LUKS + TPM</h3>
+      <p>Bind a LUKS key slot to the TPM with a PCR policy, add a PIN policy for a second factor, and keep a passphrase slot for recovery.</p>
+      <span class="pill">Sealed + fallback</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Enable disk encryption backed by the TPM or secure enclave on every device.</b>Confirm the key is sealed with a boot-state policy rather than stored as a plain key file.</li>
+    <li><b>Require a startup PIN or companion factor.</b>Measured-boot-only unlocking protects a stolen laptop, but a PIN or second factor also stops someone who has the device and can attempt a boot.</li>
+    <li><b>Keep the recovery key somewhere you can reach.</b>Escrow it in a password manager or managed directory; a sealed key that will not unseal after a firmware update is useless without recovery.</li>
+    <li><b>Enable Secure Boot and signed firmware updates.</b>Measured boot records what ran; Secure Boot refuses to run unsigned boot code in the first place.</li>
+    <li><b>Keep firmware and TPM firmware current.</b>Boot-chain flaws and TPM implementation bugs are patched through firmware updates — treat them as security updates with deadlines.</li>
+    <li><b>Turn on DMA protections and lock-screen authentication.</b>An unlocked session is outside the chip’s protection. Require re-authentication quickly and enable IOMMU protections on laptops with external high-speed ports.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Trust has to start somewhere physical. That is the chip.</h2>
+
+  <p>A trusted platform module or secure enclave gives a device something software cannot: a boundary the operating system cannot cross when handling secrets. It keeps disk encryption keys away from malware that cannot yet use them, records the state of the boot path so that tampering is detectable, and rate-limits the guessing of PINs. It is the reason a stolen laptop can be a nuisance rather than a data breach.</p>
+
+  <p>Its limits are equally clear. Once the user has unlocked the device, the chip will do what the unlocked session asks. Physical attacks, firmware flaws and supply-chain assumptions sit outside what it can promise. So hardware trust is not a conclusion but a foundation — the place where the chain of verification begins, and the first thing to configure properly on any device you depend on.</p>
+
+  <blockquote class="pullquote">“The chip keeps the key hidden. <em>It cannot keep the door shut.</em>”<span>Why hardware trust is a beginning, not an ending</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Turn it on. Protect the PIN. Keep the recovery key safe.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications, platform documentation and official guidance. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>Trusted Computing Group, <i>TPM 2.0 Library Specification</i> (parts 1–4, current revision).<span class="u"><a href="https://trustedcomputinggroup.org/resource/tpm-library-specification/">trustedcomputinggroup.org/resource/tpm-library-specification/</a></span></li>
+    <li>Trusted Computing Group, <i>TPM 2.0 Keys for Device Identity and Attestation</i>.<span class="u"><a href="https://trustedcomputinggroup.org/resource/tpm-2-0-keys-for-device-identity-and-attestation/">trustedcomputinggroup.org/resource/tpm-2-0-keys-for-device-identity-and-attestation/</a></span></li>
+    <li>Microsoft, <i>Trusted Platform Module (TPM) overview</i> — Windows security documentation.<span class="u"><a href="https://learn.microsoft.com/en-us/windows/security/hardware-security/tpm/trusted-platform-module-overview">learn.microsoft.com/windows/security/hardware-security/tpm</a></span></li>
+    <li>Microsoft, <i>BitLocker — Configure TPM platform validation profile</i>.<span class="u"><a href="https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/">learn.microsoft.com/windows/security/operating-system-security/data-protection/bitlocker/</a></span></li>
+    <li>Apple, <i>Platform Security Guide — Secure Enclave</i>.<span class="u"><a href="https://support.apple.com/guide/security/secure-enclave-sec59b0b31ff/web">support.apple.com/guide/security/secure-enclave-sec59b0b31ff/web</a></span></li>
+    <li>Android Developers, <i>Android Keystore system</i>.<span class="u"><a href="https://developer.android.com/privacy-and-security/keystore">developer.android.com/privacy-and-security/keystore</a></span></li>
+    <li>NIST, <i>SP 800-155 — BIOS Integrity Measurement Guidelines</i> (December 2011).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/155/final">csrc.nist.gov/pubs/sp/800/155/final</a></span></li>
+    <li>NIST, <i>SP 800-147 — BIOS Protection Guidelines</i> (April 2011).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/147/final">csrc.nist.gov/pubs/sp/800/147/final</a></span></li>
+    <li>Microsoft, <i>Secure the Windows boot chain — Secure Boot</i>.<span class="u"><a href="https://learn.microsoft.com/en-us/windows/security/hardware-security/secure-the-windows-boot-chain">learn.microsoft.com/windows/security/hardware-security/secure-the-windows-boot-chain</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>The root of trust</b> — Research · Hardware series, Vol. 07</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“tpm”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>The root of trust — Vol. 07 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  // Research — static site in ./public plus a small Worker API (src/worker.js) on /api/*.
+  // D1 holds newsletter subscribers and suggested topics.
+  "name": "research-library",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-20",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB" }
+  ]
+}

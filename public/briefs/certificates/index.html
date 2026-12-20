@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Trust, issued — Certificate authorities and Certificate Transparency | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on the web’s certificate authority system: how a browser decides which CAs to trust, what a misissued certificate can do, and how Certificate Transparency makes rogue certificates visible.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 06 — Trust, issued</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 06 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Trust, <em>issued.</em></h1>
+  <p class="cover-lede">How the certificate authority system vouches for websites — <b>and how Certificate Transparency watches it.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="f78c06aa55a0e2d18b5653884184079a5e77f231af10d7cbdc121b5cb40ef187" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word certificates"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“certificates”), all 256 output bits, one bit per cell. The padlock is a signature by an authority your browser already trusts.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The certificate system in one page</span></span></a>
+    <a href="#why"><span class="n">02</span><span><span class="t">Why HTTPS needs a third party</span><span class="d">The key exchange problem the padlock solves — and what it doesn’t</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How a certificate is issued and trusted</span><span class="d">Root stores, domain validation, and public transparency logs</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">When the trust breaks</span><span class="d">DigiNotar, Symantec, and the domain-validation gap</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Automation, CT monitoring, and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">What the padlock promises — and what it never did</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs, CA/Browser Forum requirements and incident references</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers the public web PKI as browsers use it: root certificate stores, certificate authorities, domain validation, the ACME protocol, and Certificate Transparency. It touches on enterprise and private PKIs only where they differ from the public system.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>HTTPS begins with a puzzle: how do you encrypt a conversation with a website you have never met, before either side has agreed on a key? The answer is a third party both sides already trust — a certificate authority. The website presents a certificate signed by that authority, the browser checks the signature against a list of trusted roots built into the operating system or browser, and only then does the encrypted session begin. This brief explains why the system is necessary, how a certificate moves from request to trusted status, the failures that reshaped its rules, and the transparency logs that now make misissued certificates publicly visible.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">A certificate is someone else vouching for who owns a name.</h2>
+
+  <p class="drop">The padlock in your browser’s address bar is the most visible security symbol on the web, and the most misunderstood. It does not mean a site is honest, safe to buy from, or free of malware. It means one specific thing: the connection is encrypted to a server that holds a certificate naming that domain, and that certificate was signed by an authority your browser was configured to trust.</p>
+
+  <p>That authority system is called the <b>public key infrastructure</b> for the web. Browsers and operating systems ship with a list of root certificates. Certificate authorities (CAs) issue domain certificates, either directly under their root or through intermediate authorities. A CA is only supposed to issue a certificate for a name the requester can demonstrate control of. When that discipline fails — or when a CA is compromised — every browser trusting that CA is exposed until the certificate is revoke or the CA is removed.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">200<small>days</small></span><p class="l">maximum validity for a publicly trusted certificate from March 2026, shrinking in steps toward 47 days by 2029 <a class="cite" href="#ref-6">[6]</a></p></div>
+    <div class="stat"><span class="v">90<small>days</small></span><p class="l">lifetime of the short-lived certificates that automated ACME services issue by default <a class="cite" href="#ref-7">[7]</a></p></div>
+    <div class="stat"><span class="v">3</span><p class="l">validation levels a public CA can perform: domain validation, organisation validation and extended validation</p></div>
+    <div class="stat"><span class="v">2011</span><p class="l">DigiNotar was removed from browser trust stores after fraudulent certificates were issued in its name</p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Anyone with a domain can get a certificate for it.</b>Domain validation proves control of the name, not the honesty of the business behind it. A padlock means “encrypted connection to whoever controls this domain”.</span></li>
+    <li><span><b>A single trusted CA can vouch for any domain.</b>The root-store model concentrates enormous power in the CAs that browsers include, which is why incident handling, short certificate lifetimes and public logs matter so much.</span></li>
+    <li><span><b>Certificate Transparency turns secrecy into oversight.</b>Public append-only logs record every certificate a CA issues, so domain owners and researchers can detect certificates for their names they never requested.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="why" aria-labelledby="h-why">
+  <div class="ch-head"><span class="num">02</span><span>Why HTTPS needs a third party</span></div>
+  <h2 id="h-why">Encryption needs a key. The certificate says whose key it is.</h2>
+
+  <p>When your browser connects to a website, TLS negotiates a shared secret so that traffic cannot be read in transit. Negotiation happens in the clear until both sides agree on keys — which leaves a gap: how does the browser know that the public key it just received belongs to the real site and not to someone intercepting the connection? A certificate closes that gap by binding a name and a public key to a signature from an authority the browser already trusts.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — What each part of the connection guarantees</caption>
+      <thead><tr><th scope="col">Mechanism</th><th scope="col">What it proves</th><th scope="col">What it does not prove</th></tr></thead>
+      <tbody>
+        <tr><td>Certificate</td><td>A CA vouches that the holder controls the named domain</td><td>That the site is legitimate, safe or honest</td></tr>
+        <tr><td>TLS encryption</td><td>Traffic cannot be read or altered in transit</td><td>That the server behind the name behaves well</td></tr>
+        <tr><td>Domain validation</td><td>Requester demonstrated control of the domain</td><td>Any information about the organisation behind it</td></tr>
+        <tr><td>Extended validation</td><td>The CA checked the organisation’s legal identity</td><td>That the organisation is trustworthy in every respect</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — The padlock covers the first two rows only. Browsers deliberately stopped giving extra visual credit for organisation checks, because users read the padlock as a general sign of safety.</p>
+
+  <p>This is why a phishing site can display a perfectly valid padlock. Its authors bought a certificate for a lookalike domain after proving they controlled it. The encryption is real; the sender is not who you think. HTTPS protects the channel, not the trustworthiness of the endpoint.</p>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How a certificate is issued and trusted</span></div>
+  <h2 id="h-works">Prove control of a name, get a signature, and record the result where everyone can see it.</h2>
+
+  <p>A public certificate starts with a request for a name. The CA challenges the requester to publish a token in DNS, on a web path, or by email to an address at the domain, depending on the validation method. Once validated, the CA issues a certificate signed by its intermediate, whose public key chains up to a root certificate in the browser’s trust store. Modern issuance is automated through ACME, the protocol behind services such as Let’s Encrypt <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-7">[7]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The requester asks for a name</h3>
+        <p>An automated client generates a key pair and asks a CA for a certificate covering one or more domain names.</p>
+      </div>
+      <div class="chips"><span class="chip">ACME</span><span class="chip">CSR</span><span class="chip">one or more names</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The CA checks control of the domain</h3>
+        <p>Domain validation commonly uses a file at a well-known HTTP path or a DNS TXT record. The CA checks for the token itself before issuing anything.</p>
+      </div>
+      <div class="chips"><span class="chip">HTTP-01</span><span class="chip">DNS-01</span><span class="chip">email / other methods</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The certificate is issued and logged</h3>
+        <p>The CA signs the certificate, returns it to the requester, and submits it to public Certificate Transparency logs. The browser later checks that signed log timestamps are present.</p>
+      </div>
+      <div class="chips"><span class="chip">signed certificate</span><span class="chip">SCT</span><span class="chip">public logs</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The browser builds the chain</h3>
+        <p>When you connect, the server sends its certificate and intermediates. The browser verifies each signature up the chain to a root in its trust store, checks the named host, and checks validity dates.</p>
+      </div>
+      <div class="chips"><span class="chip">root store</span><span class="chip">chain of signatures</span><span class="chip">host match</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Revocation and expiry end it</h3>
+        <p>A certificate stops being trusted when it expires or is revoked — because a key was compromised, or because the CA issued it in error. Short lifetimes reduce how long a bad certificate can do harm.</p>
+      </div>
+      <div class="chips"><span class="chip">expiry</span><span class="chip">OCSP / CRLites</span><span class="chip">short lifetimes</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: transparency as a control</p>
+    <p>A CA can technically issue a certificate for any domain. <b>Certificate Transparency</b> makes that hard to hide: every publicly trusted certificate must be recorded in append-only logs that anyone can read and audit. Domain owners can subscribe to alerts for new certificates bearing their names and challenge anything they did not request <a class="cite" href="#ref-3">[3]</a> <a class="cite" href="#ref-4">[4]</a>.</p>
+    <p>The logs do not prevent a bad issuance. They make it detectable and accountable, which is often the next best thing.</p>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>When the trust breaks</span></div>
+  <h2 id="h-limits">One authority can speak for every domain. That is the power and the risk.</h2>
+
+  <p>The web PKI is a market of dozens of certificate authorities, all of which browsers agree to trust as proxies for the entire internet. A single compromised or careless CA can issue a valid certificate for any name — and a browser has no built-in way to know that the domain owner never asked for it. History gives two clear lessons in what follows.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2011</span><h3>DigiNotar</h3></div>
+      <p>After an intrusion into the Dutch certificate authority DigiNotar, fraudulent certificates — including one for a major webmail provider — were issued and used in an interception campaign against users in Iran. DigiNotar’s certificates were removed from major browser trust stores, and the company was declared bankrupt the same year.</p>
+      <div class="lesson"><b>Lesson</b>Trust in a CA is binary: once it is compromised, every certificate it ever issued is suspect, and removal is the only safe response.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2018</span><h3>Symantec’s gradual distrust</h3></div>
+      <p>After repeated incidents and reports that certificates had been issued for domains without proper verification, browsers staged a gradual removal of trust in Symantec’s legacy roots, requiring sites to reissue certificates through a new authority.</p>
+      <div class="lesson"><b>Lesson</b>Incidents have consequences: a CA that issues carelessly can lose the ability to vouch for any domain at all.</div>
+    </article>
+  </div>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What the padlock guarantees</span>
+      <h3>Encryption and identity of the name</h3>
+      <ul>
+        <li>Traffic is encrypted to the server holding the key</li>
+        <li>The certificate was signed by a trusted authority</li>
+        <li>The certificate covers the domain you requested</li>
+        <li>The certificate is logged publicly and currently valid</li>
+      </ul>
+      <span class="eg">A secure channel to the domain</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What it never guaranteed</span>
+      <h3>Safety or honesty</h3>
+      <ul>
+        <li>The business behind the domain is legitimate</li>
+        <li>The content or downloads are safe</li>
+        <li>Lookalike domains are not real services</li>
+        <li>Stolen credentials will not be misused</li>
+      </ul>
+      <span class="eg">HTTPS is about the transport, not the truth</span>
+    </div>
+  </div>
+
+  <p><b>Shorter lifetimes are the newer defence.</b> Because revocation checking has always been unreliable, the industry is steadily squeezing certificate validity — to 200 days from March 2026, and lower still in scheduled steps — so that a misissued certificate expires on its own sooner. That shifts the burden to automation: a certificate you forget to renew is an outage.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Risk 01</span>
+      <h3>CA compromise</h3>
+      <p>An attacker inside a CA can issue certificates for any domain. Transparency logs, short lifetimes and browser removal are the layered response.</p>
+      <span class="pill">Watch CT for your names</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Risk 02</span>
+      <h3>Mis-issuance</h3>
+      <p>A validation shortcut or an automated gap can produce a certificate for a name the requester never controlled. Public logs make this visible after the fact.</p>
+      <span class="pill">Subscribe to alerts</span>
+    </div>
+    <div class="card">
+      <span class="r">Risk 03</span>
+      <h3>Expiry outages</h3>
+      <p>Shorter lifetimes mean a lapsed renewal takes a site offline for every user. Automated issuance and expiry monitoring are now operational requirements.</p>
+      <span class="pill">Automate renewal</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Automate issuance, monitor the logs, and treat the certificate as an expiring resource.</h2>
+
+  <p>For most teams the certificate authority question is settled: use automated ACME issuance, keep lifetimes short, and let the client renew on a schedule. What remains is verification — making sure every name you own appears only in certificates you expected, and that a renewal failure is caught before users see a warning page.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>Shell · check what is publicly logged for a domain</span><span><b>crt.sh / CT</b></span></div>
+<pre><span class="c"># List recently logged certificates that include a domain name.</span>
+<span class="c"># Unexpected entries are worth investigating — they may be mis-issued.</span>
+curl -s <span class="s">"https://crt.sh/?q=example.com&amp;output=json"</span> \
+  | head -c 2000
+
+<span class="c"># Issuance and renewal are best automated with an ACME client</span>
+<span class="c"># (for example certbot) rather than manual files and calendars.</span>
+certbot renew --dry-run</pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Issue and renew automatically with ACME.</b>Short-lived certificates are only practical when no human has to remember them; schedule renewals well before expiry.</li>
+    <li><b>Give every domain a certificate that covers exactly the names it serves.</b>Avoid wildcard certificates where practical, so a single leaked key does not cover every subdomain at once.</li>
+    <li><b>Watch Certificate Transparency for your domains.</b>Subscribe to alerts for new certificates covering your names; investigate anything you did not request.</li>
+    <li><b>Remove unused subdomains and stale DNS records.</b>A forgotten hostname that still resolves is a target a validation-based issuer may accept.</li>
+    <li><b>Keep private keys on the server, never in repositories or chat.</b>Restrict file permissions and rotate immediately if a key is exposed.</li>
+    <li><b>Don’t treat the padlock as a safety verdict.</b>Teach users that a valid certificate says nothing about the honesty of the site behind it.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">The padlock was never a promise of safety. It is a promise about the name.</h2>
+
+  <p>The certificate authority system solves a problem that cannot be solved any other way: bootstrapping trust in a public key on first contact with a stranger. Root stores, domain validation and a competitive market of CAs have made HTTPS the default for most of the web, and the shift to short, automated certificates is steadily shrinking the blast radius of any single mistake.</p>
+
+  <p>Its limits should be stated as plainly as its strengths. A certificate proves control of a name, not the character of its owner, and a CA can vouch for any domain unless someone is watching. Certificate Transparency, public scrutiny and a credible threat of removal are what keep the system honest. The padlock is a starting point for trust, never the end of it.</p>
+
+  <blockquote class="pullquote">“A padlock means the connection is encrypted. <em>It never meant the site is honest.</em>”<span>The sentence every internet user should know</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Encrypt the channel. Watch the logs. Judge the sender yourself.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Published standards, CA/Browser Forum requirements and primary resources. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>Cooper, Santesson, Farrell, Boeyen, Housley &amp; Polk, <i>RFC 5280 — Internet X.509 Public Key Infrastructure Certificate and CRL Profile</i> (IETF, May 2008).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc5280">rfc-editor.org/rfc/rfc5280</a></span></li>
+    <li>Barnes, Hoffman-Andrews, McCarney &amp; Kasten, <i>RFC 8555 — Automatic Certificate Management Environment (ACME)</i> (IETF, March 2019).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8555">rfc-editor.org/rfc/rfc8555</a></span></li>
+    <li>Laurie, Langley, Kasper &amp; Messeri, <i>RFC 6962 — Certificate Transparency</i> (IETF, June 2013).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6962">rfc-editor.org/rfc/rfc6962</a></span></li>
+    <li>Laurie, Messeri &amp; Stradling, <i>RFC 9162 — Certificate Transparency Version 2.0</i> (IETF, December 2021).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9162">rfc-editor.org/rfc/rfc9162</a></span></li>
+    <li>CA/Browser Forum, <i>Baseline Requirements for the Issuance and Management of Publicly-Trusted TLS Server Certificates</i>.<span class="u"><a href="https://cabforum.org/working-groups/server/baseline-requirements/">cabforum.org/working-groups/server/baseline-requirements/</a></span></li>
+    <li>CA/Browser Forum, <i>Ballot SC-081: Introduce Schedule of Reducing Validity and Data Reuse Periods</i> (2025).<span class="u"><a href="https://cabforum.org/2025/04/11/ballot-sc081-introduce-schedule-of-reducing-validity-and-data-reuse-periods/">cabforum.org/2025/04/11/ballot-sc081</a></span></li>
+    <li>Let’s Encrypt, <i>How It Works</i>.<span class="u"><a href="https://letsencrypt.org/how-it-works/">letsencrypt.org/how-it-works/</a></span></li>
+    <li>certificate.transparency.dev, <i>Certificate Transparency</i>.<span class="u"><a href="https://certificate.transparency.dev/">certificate.transparency.dev</a></span></li>
+    <li>Sleevi, <i>An Analysis of the ASN.1 Certificates in the DigiNotar Breach</i> (2011).<span class="u"><a href="https://www.mail-archive.com/openssl-dev@openssl.org/msg28611.html">mail-archive.com/openssl-dev (DigiNotar analysis)</a></span></li>
+    <li>Chrome, <i>Certificate Transparency Policy</i>.<span class="u"><a href="https://googlechrome.github.io/CertificateTransparency/ct_policy.html">googlechrome.github.io/CertificateTransparency/ct_policy.html</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Trust, issued</b> — Research · Internet safety series, Vol. 06</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“certificates”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Trust, issued — Vol. 06 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

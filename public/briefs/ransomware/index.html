@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>When the files disappear — How ransomware works, why backups are the real defence, and how to recover without paying | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="An internet safety research brief on ransomware: how infections start, how double extortion works, why authorities discourage payment, and how offline, immutable and tested backups turn an outage back into an inconvenience.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 14 — When the files disappear</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 14 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>When the files <em>disappear.</em></h1>
+  <p class="cover-lede">How ransomware works, why backups are the real defence, and how to recover <b>without paying.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="b70e74e842592f6505b31daf621ead479ab2e4c0e65904c16e25e4c34365b4e1" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word ransomware"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“ransomware”), all 256 output bits, one bit per cell. A working backup is a copy the attacker’s key cannot reach.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">Ransomware in one page</span></span></a>
+    <a href="#infection"><span class="n">02</span><span><span class="t">How an infection becomes an outage</span><span class="d">Entry routes, quiet reconnaissance, and the day the files stop opening</span></span></a>
+    <a href="#payment"><span class="n">03</span><span><span class="t">Double extortion and the payment question</span><span class="d">Steal first, encrypt second, and why authorities say no</span></span></a>
+    <a href="#backups"><span class="n">04</span><span><span class="t">The defence that actually works</span><span class="d">The 3-2-1 rule, offline and immutable copies, and restore drills</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">The first hour, the checklist, and what homes and small organisations can do</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Why a tested backup is the way out</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Government guidance, recovery frameworks and recovery tools</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers ransomware and extortion attacks against home users, small organisations and public agencies. It explains how infections begin, how double extortion works, why governments discourage payment, and which backup and recovery practices actually shorten an outage. It does not recommend paying, and it does not give legal advice.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Ransomware is malware that encrypts files and holds the key for ransom. Modern crews rarely stop there: they steal data first and threaten to publish it, which turns a locked computer into a deadline, a legal problem and a reputational one. Most infections begin in ordinary ways — a phishing attachment, a password reused on remote access, an internet-facing service left unpatched, a download that looked legitimate. Payment is discouraged by governments, carries sanctions risk when the recipient is sanctioned, and buys no guarantee that files return or stolen copies are deleted. The control that reliably ends the leverage is a backup the attacker cannot reach and the victim has already restored once. This brief explains the attack, the payment question, and the practical defence stack: 3-2-1 copies, offline and immutable storage, tested restores, phishing-resistant MFA, patching, least privilege, segmentation and logging.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">Ransomware is an outage delivered through your own files.</h2>
+
+  <p class="drop">Ransomware is a type of malicious software designed to deny access to a computer system or its data until a ransom is paid <a class="cite" href="#ref-2">[2]</a>. The modern version does more than lock a disk. An intruder gets a foothold, moves quietly through the network, copies whatever looks valuable, and only then runs the encryption. The demand that follows has two halves: money for the decryption key, and money for silence about the stolen data.</p>
+
+  <p>That pattern matters because it changes what a good answer looks like. Antivirus and a firewall help, but an organisation that can rebuild from a clean backup within a day is not negotiating from a position of weakness. Backups are the control that turns a hostage situation back into an inconvenience, which is why government guidance puts them first <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">3-2-1</span><p class="l">the backup rule: three copies of the data, on two kinds of media, with one copy kept off-site <a class="cite" href="#ref-8">[8]</a></p></div>
+    <div class="stat"><span class="v">2</span><p class="l">demands in a double-extortion attack: one for the decryption key, one for keeping stolen files private <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">0</span><p class="l">guarantees that follow a payment: no promise that the decryptor works, and none that stolen copies are deleted <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">1</span><p class="l">unpatched, internet-facing system is enough for an attacker to get in; check yours against the flaws known to be exploited <a class="cite" href="#ref-10">[10]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>The encryption is fast; the recovery is not.</b>The damage is measured in days of downtime and in the data that was copied out before the locks went on. Plan for recovery, not only for prevention.</span></li>
+    <li><span><b>A backup the attacker cannot reach is the one that counts.</b>An online, always-mounted backup share is just another folder to encrypt. Keep one copy offline or immutable, and follow 3-2-1 <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-8">[8]</a>.</span></li>
+    <li><span><b>Paying is not a recovery plan.</b>Governments discourage it, sanctions exposure is real when the recipient is sanctioned, and a decryptor delivers neither certainty nor confidentiality <a class="cite" href="#ref-5">[5]</a> <a class="cite" href="#ref-2">[2]</a>.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="infection" aria-labelledby="h-infection">
+  <div class="ch-head"><span class="num">02</span><span>How an infection becomes an outage</span></div>
+  <h2 id="h-infection">An attacker gets in once, then spends quiet days turning access into an outage.</h2>
+
+  <p>Ransomware rarely arrives as a single dramatic event. It is the last step of a chain: someone opens the door, the intruder looks around, collects credentials and copies data, and only then encrypts. The entry routes are unglamorous and repeat across almost every incident — a phishing email with an attachment or link, a password reused or guessed on remote access that is exposed to the internet, an unpatched service facing the public internet, or a download that looked like ordinary software <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Four common ways in, and what actually reduces the risk</caption>
+      <thead><tr><th scope="col">Entry route</th><th scope="col">What the attacker does</th><th scope="col">What blunts it</th></tr></thead>
+      <tbody>
+        <tr><td>Phishing attachment or link</td><td>Sends an invoice, résumé or delivery notice that installs malware or harvests a password <a class="cite" href="#ref-1">[1]</a></td><td>Phishing-resistant MFA on email and remote access, mail filtering, and a habit of verifying unusual requests by another channel <a class="cite" href="#ref-9">[9]</a></td></tr>
+        <tr><td>Stolen credentials on exposed remote access</td><td>Signs in to a remote desktop or VPN service with a bought or guessed password, often with no second factor in the way <a class="cite" href="#ref-1">[1]</a></td><td>MFA on every remote entry point, no direct remote desktop from the internet, and alerts on unusual sign-ins</td></tr>
+        <tr><td>Unpatched internet-facing system</td><td>Exploits a known flaw in a firewall, VPN appliance, mail server or content management system that was never updated <a class="cite" href="#ref-10">[10]</a></td><td>Patch internet-facing systems first and treat CISA’s catalogue of known exploited vulnerabilities as a priority list <a class="cite" href="#ref-10">[10]</a></td></tr>
+        <tr><td>Malicious download or ad</td><td>Poses as a crack, a codec or a browser update, or buys an ad that leads to one <a class="cite" href="#ref-2">[2]</a></td><td>Install software only from official sources, remove local administrator rights, and keep browsers current</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — None of these routes needs a sophisticated attacker. Each one is a door that was left unlocked, not a lock that was picked.</p>
+
+  <p>Once inside, the intruder works to stay. Accounts are created, privileges are raised, and the backup system becomes a target in its own right: a crew that can delete or encrypt the backups before launching the attack removes the victim’s only way out. That is why guidance stresses offline, encrypted backups that are tested, and a recovery plan that has been rehearsed rather than written and filed <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="callout">
+    <p class="k">The shape of the problem</p>
+    <p><b>Encryption is a button; recovery is a project.</b> A script can lock a file server overnight. Rebuilding that server, re-entering the data created since the last backup, telling customers and regulators, and proving the restored system is clean takes far longer — and that gap is exactly what the ransom is priced against.</p>
+    <p>Recovery planning is its own discipline. NIST’s guide to event recovery treats it as a capability to build and test in advance: decide what “recovered” means for each service, who can authorise a restore, and how you will verify that the restored data is complete and malware-free <a class="cite" href="#ref-3">[3]</a>.</p>
+  </div>
+</section>
+
+<section class="chapter" id="payment" aria-labelledby="h-payment">
+  <div class="ch-head"><span class="num">03</span><span>Double extortion and the payment question</span></div>
+  <h2 id="h-payment">The threat is no longer only “your files are locked”. It is also “your files are published”.</h2>
+
+  <p>In double extortion the attacker steals data before encrypting, then threatens to publish or sell it unless a second payment is made <a class="cite" href="#ref-2">[2]</a>. The encryption creates urgency; the stolen data creates leverage that survives a successful restore. A victim with perfect backups can get the systems back and still face a deadline over customer records, contracts or payroll files.</p>
+
+  <p>That is why incident response now runs on two tracks at once. One track rebuilds systems from clean backups. The other assesses what was taken, what obligations follow — to regulators, clients and affected people — and whether the stolen data changes the decision at all. Neither track is served by paying quickly.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">Why authorities discourage payment</span>
+      <h3>Paying funds the next attack and may break the law</h3>
+      <ul>
+        <li>U.S. sanctions rules can apply to a ransom paid to a sanctioned actor — and to those who help facilitate it <a class="cite" href="#ref-5">[5]</a></li>
+        <li>Payment rewards the crew and funds the next intrusion <a class="cite" href="#ref-2">[2]</a></li>
+        <li>There is no guarantee that the decryptor restores the files, or that stolen copies are destroyed <a class="cite" href="#ref-2">[2]</a></li>
+        <li>Free decryption tools may already exist for the family involved <a class="cite" href="#ref-7">[7]</a></li>
+      </ul>
+      <span class="eg">Treasury advisory, September 2021; CISA guidance</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What paying actually buys</span>
+      <h3>A promise from the people who broke in</h3>
+      <ul>
+        <li>A decryptor of unknown quality, sometimes slow or buggy on large files</li>
+        <li>An assurance about deleted data that the victim cannot audit</li>
+        <li>A payment trail that may itself attract sanctions or legal scrutiny <a class="cite" href="#ref-5">[5]</a></li>
+        <li>No protection against a second demand using the same stolen data</li>
+      </ul>
+      <span class="eg">The leverage ends with a restore, not a transfer</span>
+    </div>
+  </div>
+
+  <p><b>The sanctions point deserves a plain explanation.</b> The Treasury’s Office of Foreign Assets Control updated its ransomware advisory in September 2021 to warn that facilitating a ransomware payment — including by companies that help a victim pay — can create sanctions risk when the recipient is on a sanctions list, and that sanctions exposure exists even where the victim does not know who the attackers are <a class="cite" href="#ref-5">[5]</a>. For a victim, that means the payment decision belongs with counsel, insurers and, where appropriate, law enforcement, not with the person at the keyboard at 2 a.m.</p>
+
+  <p><b>Reporting is part of recovery.</b> In the United States, ransomware incidents can be reported to the FBI’s Internet Crime Complaint Center at ic3.gov <a class="cite" href="#ref-6">[6]</a>, and CISA publishes current guidance and alerts for victims <a class="cite" href="#ref-2">[2]</a>. Before paying for a decryptor, check the No More Ransom project, a joint effort by law enforcement and security companies that collects free decryption tools <a class="cite" href="#ref-7">[7]</a>.</p>
+</section>
+
+<section class="chapter" id="backups" aria-labelledby="h-backups">
+  <div class="ch-head"><span class="num">04</span><span>The defence that actually works</span></div>
+  <h2 id="h-backups">A backup you have never restored is a hope, not a control.</h2>
+
+  <p>The 3-2-1 rule is decades old and still correct: keep at least three copies of important data, on two different kinds of media, with one copy stored off-site <a class="cite" href="#ref-8">[8]</a>. Ransomware adds a fourth requirement that the original rule never anticipated. At least one copy must be somewhere the attacker’s credentials cannot reach — offline, or on storage that cannot be altered or deleted <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Copy 01</span>
+      <h3>Offline</h3>
+      <p>A drive that sits disconnected, or a backup server that is powered down or isolated between runs. Encryption cannot spread to a disk that is not attached to the network when the attack runs.</p>
+      <span class="pill">Disconnected by default</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Copy 02</span>
+      <h3>Immutable</h3>
+      <p>Storage that accepts new backups but refuses to alter or delete existing ones until a retention period expires. Even stolen administrator credentials cannot rewrite history inside the window.</p>
+      <span class="pill">Write once, keep</span>
+    </div>
+    <div class="card">
+      <span class="r">Copy 03</span>
+      <h3>Off-site</h3>
+      <p>A copy in another location — a different building, a managed service, or both. Fire, flood, theft and a site-wide outage take the primary copy; they must not take all of them.</p>
+      <span class="pill">Different place</span>
+    </div>
+  </div>
+
+  <p><b>Credentials are the weak point.</b> A backup that is permanently mounted with domain administrator rights is an easy target: attackers escalate, find the backup share, and encrypt or delete it along with everything else. Keep backup credentials separate from everyday accounts, require strong authentication to reach the backup console, and keep an offline copy that no single password can destroy <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <p><b>Then practise the restore.</b> The only backup that counts is one you have restored. A restore drill turns a folder of files into a known recovery time and a list of gaps. NIST’s recovery guidance recommends developing a recovery plan and exercising it in advance so that the team knows what to restore first and how to confirm the restored data is trustworthy <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Choose the worst realistic case</h3>
+        <p>Pick the file server or finance system you could least afford to lose, and declare that its live copy and its primary backup are gone. Work only from the copy the attacker could not reach.</p>
+      </div>
+      <div class="chips"><span class="chip">scenario</span><span class="chip">offline copy</span><span class="chip">no cheating</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>Restore to clean hardware</h3>
+        <p>Bring the data back to a rebuilt or spare system, not to the machine that was infected. Network access stays closed until the restore is verified and the original entry route is closed.</p>
+      </div>
+      <div class="chips"><span class="chip">rebuilt host</span><span class="chip">isolated</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>Restore in dependency order</h3>
+        <p>Directory services and credentials first, then the applications that depend on them, then file shares and databases. The order is discovered by doing it, not by reading the diagram.</p>
+      </div>
+      <div class="chips"><span class="chip">identity</span><span class="chip">apps</span><span class="chip">data</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Verify the data, not just the server</h3>
+        <p>Open real files, run the applications, reconcile record counts and check recent documents. A server that boots is not a recovery; a business that can work is.</p>
+      </div>
+      <div class="chips"><span class="chip">spot checks</span><span class="chip">counts</span><span class="chip">scan</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Record the time and fix what broke</h3>
+        <p>Note how long each step took, which backups were unreadable or out of date, and who was missing. Those notes become the next improvement, and the recovery time becomes a number you can quote.</p>
+      </div>
+      <div class="chips"><span class="chip">RTO measured</span><span class="chip">gaps logged</span><span class="chip">repeat</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Back up, unplug, patch, prove it with a restore — then keep the first hour short.</h2>
+
+  <p>Ransomware is prevented by the same basic hygiene that stops any intrusion, and survived by the backups that hygiene cannot guarantee. The NIST Cybersecurity Framework organises this work into six functions — govern, identify, protect, detect, respond and recover — and the recovery function is the one most often left as a document rather than a rehearsed capability <a class="cite" href="#ref-4">[4]</a>. For a household the checklist is an afternoon. For a small organisation it is a schedule with names against it.</p>
+
+  <p><b>Write the first hour down before you need it.</b> People make poor decisions while watching files vanish, so decide the order in advance. The sequence below is the one the guidance points to: contain the spread, keep the evidence, and rebuild rather than clean <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><b>incident-response order</b><span>the first hour</span></div>
+<pre>1  Isolate    unplug the network cable, disable Wi-Fi, do not power off
+2  Preserve   keep the ransom note, logs and a written timeline of events
+3  Notify     leadership, insurer, counsel, and law enforcement
+4  Recover    rebuild from a known-good backup, then rotate every credential
+5  Learn      close the entry route, retest backups, update the plan</pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Follow 3-2-1, and make one copy unreachable.</b>Three copies, two kinds of media, one off-site — and at least one copy kept offline or immutable so stolen credentials cannot delete it <a class="cite" href="#ref-8">[8]</a> <a class="cite" href="#ref-1">[1]</a>.</li>
+    <li><b>Restore something real on a schedule.</b>Run a restore drill on the systems that matter, time it, and write down what failed. A backup that has never been restored is an assumption, not a recovery plan <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><b>Put strong MFA on the doors that lead to backups, email and remote access.</b>Phishing-resistant methods such as security keys and passkeys are preferred where available; one-time codes sent by SMS or app are far better than a password alone <a class="cite" href="#ref-9">[9]</a>.</li>
+    <li><b>Patch internet-facing systems first.</b>Use CISA’s catalogue of known exploited vulnerabilities as your priority list, and do not leave a firewall, VPN or mail server several versions behind <a class="cite" href="#ref-10">[10]</a>.</li>
+    <li><b>Remove standing administrator rights and split the network.</b>People should use ordinary accounts for ordinary work, and a compromised laptop should not be able to reach file servers, backups and payment systems in one hop.</li>
+    <li><b>Keep logs somewhere the attacker cannot reach, and know how to report.</b>Copies of logs sent off the network survive an encryption event, and a report to law enforcement and the FBI’s Internet Crime Complaint Center (ic3.gov) starts the official response <a class="cite" href="#ref-6">[6]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">The way out of a ransomware attack is a backup you have already restored.</h2>
+
+  <p>Ransomware succeeds because it attacks the part of a system nobody rehearsed: the way back. The encryption is quick, the data has already been copied, and the ransom is priced against the days of work and bad publicity that follow. Every measure in this brief — patching, MFA, least privilege, segmentation, logging — is there to keep an intruder out, and each of them can fail. The backup is what remains when they do.</p>
+
+  <p>So treat the backup as a piece of infrastructure with an owner, a schedule and a test, not as a drive that happens to be plugged in. Keep one copy offline or immutable, keep one off-site, restore from it before you need it, and keep the credentials that reach it separate from the ones attackers can steal. An organisation that can restore in a day is not a hostage. It is a customer with a bad week.</p>
+
+  <blockquote class="pullquote">“Backups are not paperwork. <em>They are the way out.</em>”<span>Why refusing to pay starts with a tested restore</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Keep three copies. Unplug one. Restore one. Keep the first hour written down.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Government guidance, recovery frameworks and recovery tools. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">CISA and Multi-State Information Sharing &amp; Analysis Center, <i>#StopRansomware Guide</i>.<span class="u"><a href="https://www.cisa.gov/stopransomware/ransomware-guide">cisa.gov/stopransomware/ransomware-guide</a></span></li>
+    <li id="ref-2">Cybersecurity and Infrastructure Security Agency, <i>#StopRansomware</i>.<span class="u"><a href="https://www.cisa.gov/stopransomware">cisa.gov/stopransomware</a></span></li>
+    <li id="ref-3">National Institute of Standards and Technology, <i>SP 800-184 — Guide for Cybersecurity Event Recovery</i> (December 2016).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/184/final">csrc.nist.gov/pubs/sp/800/184/final</a></span></li>
+    <li id="ref-4">National Institute of Standards and Technology, <i>The NIST Cybersecurity Framework (CSF) 2.0</i> (February 2024).<span class="u"><a href="https://www.nist.gov/cyberframework">nist.gov/cyberframework</a></span></li>
+    <li id="ref-5">U.S. Department of the Treasury, Office of Foreign Assets Control, <i>Updated Advisory on Potential Sanctions Risks for Facilitating Ransomware Payments</i> (21 September 2021).<span class="u"><a href="https://home.treasury.gov/policy-issues/financial-sanctions/recent-actions/20210921">home.treasury.gov/policy-issues/financial-sanctions/recent-actions/20210921</a></span></li>
+    <li id="ref-6">Federal Bureau of Investigation, <i>Internet Crime Complaint Center (IC3)</i> — report a ransomware incident.<span class="u"><a href="https://www.ic3.gov/">ic3.gov</a></span></li>
+    <li id="ref-7">No More Ransom project, <i>Free decryption tools and ransomware advice</i>.<span class="u"><a href="https://www.nomoreransom.org/">nomoreransom.org</a></span></li>
+    <li id="ref-8">Cybersecurity and Infrastructure Security Agency, <i>Data Backup Options</i>.<span class="u"><a href="https://www.cisa.gov/resources-tools/resources/data-backup-options">cisa.gov/resources-tools/resources/data-backup-options</a></span></li>
+    <li id="ref-9">National Institute of Standards and Technology, <i>SP 800-63B — Digital Identity Guidelines: Authentication and Lifecycle Management</i>.<span class="u"><a href="https://pages.nist.gov/800-63-3/sp800-63b.html">pages.nist.gov/800-63-3/sp800-63b.html</a></span></li>
+    <li id="ref-10">Cybersecurity and Infrastructure Security Agency, <i>Known Exploited Vulnerabilities Catalog</i>.<span class="u"><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">cisa.gov/known-exploited-vulnerabilities-catalog</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>When the files disappear</b> — Research · Internet safety series, Vol. 14</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“ransomware”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>When the files disappear — Vol. 14 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

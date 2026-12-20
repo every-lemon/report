@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>No password required — Passkeys and the end of phishing | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on passkeys and WebAuthn: why passwords keep failing, how public-key sign-in works end to end, where passkeys still break, and how to ship them correctly.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 02 — No password required</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 02 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>No password <em>required.</em></h1>
+  <p class="cover-lede">How passkeys turn your phone and laptop into the key — <b>and why phishing stops working.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="0a73416da22f41e895235440819f78c6a2b26f2b5872103ac5214c1bd76f21ec" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word passkeys"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“passkeys”), all 256 output bits, one bit per cell. Two keys are made: the private one stays with you, the public one goes to the site.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>11 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The whole case for passkeys on one page</span></span></a>
+    <a href="#fails"><span class="n">02</span><span><span class="t">Why passwords keep failing</span><span class="d">Shared secrets, reused secrets, and the phishing page that looks identical</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How a passkey works</span><span class="d">Two keys, one domain, and a ceremony the browser refuses to fake</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">Where passkeys can still fail</span><span class="d">Recovery, syncing, shared devices and the sign counter trap</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Server rules, library choices and a six-point checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">What passkeys change — and what they don’t</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Specifications, guidance and incident reports</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers passkeys as defined by W3C WebAuthn and the FIDO2 specifications: what they replace, how the cryptography and the browser rules fit together, and what a team must get right before turning them on.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Passwords are shared secrets, so every site you use holds a copy of something that can be stolen, reused and typed into a fake page. Passkeys invert the model: the website stores only a public key, while the private key stays on your device and signs a one-time challenge that is bound to the site’s domain. This brief explains the failure modes of passwords, walks through the WebAuthn registration and sign-in ceremonies, examines where passkeys still break — recovery, syncing and shared devices — and sets out the rules for deploying them without locking people out.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">Stop sharing secrets. Start proving you hold a key.</h2>
+
+  <p class="drop">Almost every account you own is guarded by the same fragile idea: a short string of characters that both you and the website know. Because the site knows it, a breach there exposes it. Because you know it, a convincing fake page can ask for it. And because there are only so many strings a person can remember, most people reuse them across dozens of sites.</p>
+
+  <p>A <b>passkey</b> replaces that shared secret with a pair of mathematically linked keys. The private key never leaves the device that created it — a phone, a laptop, or a hardware security key. The website stores only the public key. When you sign in, the device signs a fresh random challenge from the server, and the browser will only let it do so for the one domain the key was registered with. There is nothing reusable to steal from the server and nothing to type into a phishing page.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">0</span><p class="l">passwords a site needs to store for a passkey user — only a public key and a credential ID <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">1</span><p class="l">domain each passkey is bound to, enforced by the browser through the relying-party ID <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">2</span><p class="l">keys per passkey: a private key that stays on your device and a public key held by the site <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">16<small>bytes+</small></span><p class="l">recommended minimum length for the single-use random challenge a server sends each ceremony <a class="cite" href="#ref-1">[1]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Passkeys remove the two biggest attack paths at once.</b> There is no shared secret on the server to leak in a breach, and no secret a person can be tricked into typing into a lookalike domain.</span></li>
+    <li><span><b>The browser is the enforcement point.</b> WebAuthn ties every credential to a relying-party ID and checks the page’s origin before signing. A passkey for <code>example.com</code> is cryptographically useless at <code>examp1e.com</code>.</span></li>
+    <li><span><b>Passkeys move risk, they don’t erase it.</b> Account recovery still falls back to email or SMS, synced passkeys inherit the security of your platform account, and a careless server can still lock users out. Design those parts deliberately.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="fails" aria-labelledby="h-fails">
+  <div class="ch-head"><span class="num">02</span><span>Why passwords keep failing</span></div>
+  <h2 id="h-fails">A secret you can type is a secret an attacker can ask for.</h2>
+
+  <p>Passwords fail for structural reasons, not because people are careless. The system asks users to memorise high-entropy secrets for dozens of independent services, then asks those services to store the secrets safely forever. Neither side can reliably do its job, so the same three failures recur every year: theft from servers, reuse across sites, and phishing.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — The three ways passwords break, and what a passkey changes</caption>
+      <thead><tr><th scope="col">Failure</th><th scope="col">What happens today</th><th scope="col">With a passkey</th></tr></thead>
+      <tbody>
+        <tr><td>Server breach</td><td>The site holds a password hash for every user; a weak hash or a reused password turns a breach into account takeovers elsewhere.</td><td>The site stores only a public key. A stolen database contains nothing that can be replayed or cracked.</td></tr>
+        <tr><td>Reuse</td><td>People reuse memorable strings, so one leaked password opens many accounts.</td><td>Each passkey is unique to one site and is never shown to the user or reused anywhere.</td></tr>
+        <tr><td>Phishing</td><td>A fake login page collects the password and the one-time code, then relays them to the real site in real time.</td><td>The browser checks the origin: a lookalike domain cannot invoke a passkey registered to the real one.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Passkeys address all three rows; SMS and app-based one-time codes only soften the first.</p>
+
+  <p>One-time codes and push approvals were meant to patch the third row, but they still rely on a secret the user can be persuaded to hand over. Attackers learned to relay codes through real-time phishing proxies and to flood phones with approval prompts until someone taps “yes”.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2021</span><h3>Colonial Pipeline</h3></div>
+      <p>A single compromised VPN password — with no second factor in front of it — gave attackers access to the corporate network of the largest fuel pipeline in the United States, shutting the pipeline down for days and triggering panic buying across the south-east.</p>
+      <div class="lesson"><b>Lesson</b>One leaked password without a phishing-resistant second factor is enough to stop critical infrastructure.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2022</span><h3>Uber and the push-prompt storm</h3></div>
+      <p>After obtaining an employee’s password from the dark web, the attacker bombarded the account with multi-factor approval requests until the target approved one, then found that the same approval pattern could be reused on internal tools.</p>
+      <div class="lesson"><b>Lesson</b>Any factor the user can be talked or worn into approving is not phishing-resistant. A passkey cannot be approved for the wrong site at all.</div>
+    </article>
+  </div>
+
+  <p>That is the gap passkeys were designed to close. Instead of asking “what do you know?”, the site asks the browser “can you prove you hold the private key for <i>this exact domain</i>?”</p>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How a passkey works</span></div>
+  <h2 id="h-works">Two keys, one domain, and a signature that is fresh every time.</h2>
+
+  <p>Passkeys are built on two specifications that work as a pair: <b>WebAuthn</b>, the browser API defined by the W3C, and <b>CTAP2</b>, the protocol a browser uses to talk to an external authenticator such as a USB security key. Together the FIDO Alliance calls them FIDO2 <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-3">[3]</a> <a class="cite" href="#ref-5">[5]</a>.</p>
+
+  <p>The authenticator — Touch ID, Face ID, Windows Hello, an Android phone, or a roaming key — generates a key pair per site. It keeps the private key and, during registration, hands the website the public key together with a credential ID. Later, the site sends a random challenge; the authenticator signs it together with a hash of the browser’s own view of the request, including the origin.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The server issues options</h3>
+        <p>The relying party sends a random challenge, its relying-party ID (usually the registrable domain), user information and the public-key algorithms it accepts.</p>
+      </div>
+      <div class="chips"><span class="chip">challenge ≥ 16 bytes</span><span class="chip">rp.id = example.com</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The browser checks the origin</h3>
+        <p>The browser refuses to proceed unless the page’s origin matches the relying-party ID. This check is what makes a passkey phishing-resistant.</p>
+      </div>
+      <div class="chips"><span class="chip">origin match</span><span class="chip">secure context</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The authenticator waits for consent</h3>
+        <p>You confirm with a biometric scan or device PIN — the user-verification step — and the authenticator creates the key pair for that relying party.</p>
+      </div>
+      <div class="chips"><span class="chip">Touch ID / Face ID</span><span class="chip">Windows Hello</span><span class="chip">security key</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The public key is registered</h3>
+        <p>The browser returns a credential ID and the public key (wrapped in attestation) to the server, which verifies the proof and stores both against the user’s account.</p>
+      </div>
+      <div class="chips"><span class="chip">credential ID</span><span class="chip">public key</span><span class="chip">sign counter</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Sign-in signs a new challenge</h3>
+        <p>To sign in, the server sends a fresh challenge; the device signs it and the server verifies the signature with the stored public key. Nothing reusable crosses the network.</p>
+      </div>
+      <div class="chips"><span class="chip">one-time challenge</span><span class="chip">verify with public key</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">What crosses the network</p>
+    <p>During sign-in, the device returns an <b>assertion</b>: a signature over the authenticator’s data and a SHA-256 hash of the client data, which includes the challenge and the page origin. The server checks the signature against the stored public key and confirms the challenge, origin and relying-party ID all match what it expected.</p>
+    <p>A successful signature proves two things at once: the holder has the private key, and the request came from the right domain.</p>
+  </div>
+
+  <p>Passkeys also come in two storage styles. A <b>device-bound</b> passkey lives only in one authenticator and cannot be copied off it. A <b>synced</b> (or multi-device) passkey is backed up and synchronised through a platform keychain — iCloud Keychain, Google Password Manager or a password manager — so it is available on every device you sign into. Platform and browser vendors call both “passkeys”, and WebAuthn signals the difference with backup-eligibility flags in the authenticator data <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-4">[4]</a>.</p>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>Where passkeys can still fail</span></div>
+  <h2 id="h-limits">The lock is strong. The doors around it are still human.</h2>
+
+  <p>Passkeys defeat phishing and server-side password theft, and little else on their own. Every realistic failure now happens around the credential: in recovery, in the platform account that syncs it, on shared devices, and in servers that mishandle the protocol.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">Synced passkey</span>
+      <h3>Lives in your keychain</h3>
+      <span class="sub">Available on every device signed into the same platform account.</span>
+      <ul>
+        <li>Convenient: no re-enrolment per device</li>
+        <li>Protected by the platform account and its encryption</li>
+        <li>Usually does not increment the signature counter, by design</li>
+        <li>Recovery depends on the platform account staying secure</li>
+      </ul>
+      <span class="eg">iCloud Keychain · Google Password Manager · third-party managers</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">Device-bound passkey</span>
+      <h3>Lives on one authenticator</h3>
+      <span class="sub">Hardware security keys and some platform credentials.</span>
+      <ul>
+        <li>Cannot be copied off the hardware</li>
+        <li>You must register a second key to avoid lockout</li>
+        <li>Its signature counter can be checked for cloning</li>
+        <li>Lost key means using a backup registration</li>
+      </ul>
+      <span class="eg">USB / NFC security keys · platform authenticators without sync</span>
+    </div>
+  </div>
+
+  <p><b>Recovery is the soft spot.</b> A site that offers “forgot passkey?” and falls back to an emailed link or an SMS code has rebuilt the password problem behind a stronger front door. Recovery must be at least as resistant as the passkey, or it becomes the attacker’s preferred entrance.</p>
+
+  <p><b>Synced passkeys inherit platform risk.</b> If someone takes over your Apple or Google account, the synced passkeys stored in it may be reachable too. That makes strong protection of the platform account — and its own recovery path — part of the passkey trust chain.</p>
+
+  <p><b>Shared devices expose design gaps.</b> On a library computer or a family tablet, the passkey belongs to the device profile, not to whichever person is sitting in front of it. Sites need to make it obvious which account is signed in and offer clear ways to add or remove individual passkeys from account settings.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Pitfall 01</span>
+      <h3>Counter lockouts</h3>
+      <p>Treating a signature counter that does not increase as a clone is a common bug. Synced passkeys often keep the counter at zero, so strict checks lock legitimate users out.</p>
+      <span class="pill">Check, don’t block</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Pitfall 02</span>
+      <h3>Half-adopted UX</h3>
+      <p>Hiding the “create a passkey” prompt after sign-in, or not letting people register a second device, leaves them stranded on the day the first one is lost.</p>
+      <span class="pill">Prompt after login</span>
+    </div>
+    <div class="card">
+      <span class="r">Pitfall 03</span>
+      <h3>Attestation sprawl</h3>
+      <p>Demanding hardware attestation to identify device models adds privacy risk and shuts out valid authenticators. Most services have no reason to require it.</p>
+      <span class="pill">Keep it optional</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Use a vetted library, verify the ceremony on the server, and plan the exit before the entrance.</h2>
+
+  <p>Nobody should hand-roll WebAuthn verification. The formats are binary, the edge cases are subtle, and mature libraries in every major language already track the specification changes. Your job is the surrounding design: strict checks on the server and a clear experience in the browser.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>Browser · registration with the options your server issued</span><span><b>WebAuthn API</b></span></div>
+<pre><span class="c">// The server creates options (challenge, rp.id, user, pubKeyCredParams)</span>
+<span class="c">// and keeps them in the session for a few minutes.</span>
+<span class="k">const</span> options = <span class="k">await</span> (await fetch(<span class="s">"/webauthn/register/begin"</span>)).json();
+
+<span class="k">const</span> credential = <span class="k">await</span> navigator.credentials.create({ publicKey: options });
+
+<span class="c">// Send the attestation response back for server-side verification.</span>
+<span class="k">await</span> fetch(<span class="s">"/webauthn/register/finish"</span>, {
+  method: <span class="s">"POST"</span>,
+  headers: { <span class="s">"Content-Type"</span>: <span class="s">"application/json"</span> },
+  body: JSON.stringify(credential),
+});</pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Issue challenges on the server and burn them after one use.</b>At least 16 random bytes, stored with the session and an expiry of a few minutes, so a captured response cannot be replayed.</li>
+    <li><b>Verify origin, relying-party ID and type on every response.</b>Use the library’s default checks rather than comparing loosely; the credential’s <code>type</code> must be the expected kind for registration or sign-in.</li>
+    <li><b>Require user verification for passkey sign-in.</b>Ask for <code>userVerification: "required"</code> so the signature proves a person unlocked the device, not merely that the device was awake.</li>
+    <li><b>Store the credential ID, public key, counter and backup flags — never the private key.</b>None of the stored fields can be used to sign in on their own.</li>
+    <li><b>Let people register more than one passkey and prompt them after sign-in.</b>The best moment to add a backup device is right after a successful login on the device they are holding.</li>
+    <li><b>Check the signature counter but never refuse sign-in for a zero or unchanged value.</b>Log the anomaly instead; synced passkeys legitimately leave the counter untouched.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">The end of the reusable secret the internet shared with every login.</h2>
+
+  <p>Passkeys are the rare security upgrade that makes things easier for the person at the keyboard: a glance or a touch replaces a password to remember and a code to copy. Underneath, they remove the two ingredients behind most account takeovers — a shared secret sitting on a server, and a string people can be tricked into typing.</p>
+
+  <p>The remaining work is ordinary engineering discipline. Choose a maintained WebAuthn library, verify every ceremony strictly, make multiple passkeys the default, and design recovery with the same rigour as the login itself. Do that, and the fake login page loses its business model.</p>
+
+  <blockquote class="pullquote">“There is nothing to steal from the server and <em>nothing to type into a fake page.</em>”<span>The whole of the passkey idea</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Passwords ask what you know. Passkeys prove what you hold.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications, official guidance and incident reports. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>World Wide Web Consortium, <i>Web Authentication: An API for accessing Public Key Credentials Level 2</i> (W3C Recommendation, April 2021).<span class="u"><a href="https://www.w3.org/TR/webauthn-2/">w3.org/TR/webauthn-2/</a></span></li>
+    <li>World Wide Web Consortium, <i>Web Authentication: An API for accessing Public Key Credentials Level 3</i> (Working Draft).<span class="u"><a href="https://www.w3.org/TR/webauthn-3/">w3.org/TR/webauthn-3/</a></span></li>
+    <li>FIDO Alliance, <i>FIDO2: Web Authentication (WebAuthn)</i>.<span class="u"><a href="https://fidoalliance.org/fido2/">fidoalliance.org/fido2/</a></span></li>
+    <li>FIDO Alliance, <i>Passkeys</i>.<span class="u"><a href="https://fidoalliance.org/passkeys/">fidoalliance.org/passkeys/</a></span></li>
+    <li>FIDO Alliance, <i>Client to Authenticator Protocol (CTAP) v2.1</i> (Proposed Standard, June 2021).<span class="u"><a href="https://fidoalliance.org/specs/fido-v2.1-ps-20210615/fido-client-to-authenticator-protocol-v2.1-ps-20210615.html">fidoalliance.org/specs/fido-v2.1-ps-20210615</a></span></li>
+    <li>NIST, <i>SP 800-63B — Digital Identity Guidelines: Authentication and Lifecycle Management</i>.<span class="u"><a href="https://pages.nist.gov/800-63-3/sp800-63b.html">pages.nist.gov/800-63-3/sp800-63b.html</a></span></li>
+    <li>SimpleWebAuthn, <i>Documentation and server libraries</i>.<span class="u"><a href="https://simplewebauthn.dev/">simplewebauthn.dev</a></span></li>
+    <li>Apple, <i>Passkeys — Apple Developer</i>.<span class="u"><a href="https://developer.apple.com/passkeys/">developer.apple.com/passkeys/</a></span></li>
+    <li>Google for Developers, <i>Passkeys on Android and Chrome</i>.<span class="u"><a href="https://developers.google.com/identity/passkeys">developers.google.com/identity/passkeys</a></span></li>
+    <li>CISA, <i>More Than a Password</i>.<span class="u"><a href="https://www.cisa.gov/MFA">cisa.gov/MFA</a></span></li>
+    <li>Uber, <i>Security update</i> (September 2022).<span class="u"><a href="https://www.uber.com/newsroom/security-update/">uber.com/newsroom/security-update/</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>No password required</b> — Research · Internet safety series, Vol. 02</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“passkeys”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>No password required — Vol. 02 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

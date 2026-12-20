@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Research — a research library</title>
+<link rel="icon" type="image/svg+xml" href="assets/research-logo.svg">
+<meta name="description" content="Research is a library of short, sourced briefs on the technology that keeps the internet safe. Read the latest, join the newsletter, or suggest a topic to research next.">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/theme.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#briefs">Skip to the briefs</a>
+
+<div class="fc-strip">
+  <a class="fc-link" href="https://freecode.sh/" target="_blank" rel="noopener">
+    <span class="fc-mark"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="21 21 214 214"><metadata>Shell derived from official Bash artwork, copyright 2016 Free Software Foundation; designed by ProspectOne. Modified for Freecode. https://github.com/odb/official-bash-logo . Free Art License 1.3 https://artlibre.org/licence/lal/en/ .</metadata><defs><linearGradient id="fc-mark-grad" x1="14.862915010152392" y1="14.862915010152406" x2="241.1370849898476" y2="241.1370849898476" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#F04C78"/><stop offset="25%" stop-color="#F2AB43"/><stop offset="50%" stop-color="#9FD348"/><stop offset="75%" stop-color="#27C0D4"/><stop offset="100%" stop-color="#6955ED"/></linearGradient></defs><rect x="45" y="21" width="190" height="190" rx="28" fill="url(#fc-mark-grad)"/><rect x="21" y="45" width="190" height="190" rx="28" fill="#090D0F"/><svg x="52" y="85.12577833125778" width="128" height="109.74844333748443" viewBox="272.8 285.5 160.6 137.7" overflow="visible"><g transform="translate(0 4.067305635496496) translate(320 354.35) scale(0.92 0.94) translate(-320 -354.35)"><path fill="#fff" transform="translate(320 355) matrix(1 0 0 1 0 0) scale(1.11 0.92) matrix(1.1868303571428573 0.5934405940594057 0 1 0 0) translate(-320 -355)" d="M321.1,283.2c1.3-0.7,2.4,0.2,2.4,1.9l0.1,13.9c5.8-2.3,10.9-2.9,15.5-1.9c1,0.3,1.4,1.6,1,3.2l-3.1,12.3 c-0.2,0.9-0.8,1.9-1.4,2.5c-0.3,0.3-0.5,0.5-0.8,0.6c-0.4,0.2-0.8,0.3-1.2,0.2c-2.1-0.5-7.1-1.6-14.9,2.4 c-8.2,4.2-11.1,11.3-11,16.6c0.1,6.3,3.3,8.3,14.5,8.4c14.9,0.2,21.4,6.8,21.5,21.8c0.2,14.8-7.7,30.6-19.8,40.4l0.3,13.8 c0,1.7-1.1,3.6-2.4,4.2l-8.2,4.7c-1.3,0.7-2.4-0.1-2.4-1.8l-0.1-13.6c-7,2.9-14.1,3.6-18.6,1.8c-0.9-0.3-1.2-1.6-0.9-3l3-12.5 c0.2-1,0.8-2,1.5-2.6c0.3-0.2,0.5-0.4,0.8-0.6c0.5-0.2,0.9-0.3,1.3-0.1c4.9,1.6,11.1,0.9,17.1-2.2c7.6-3.9,12.7-11.6,12.6-19.4 c-0.1-7-3.9-9.9-13.1-10c-11.7,0-22.7-2.3-22.9-19.6c-0.1-14.2,7.3-29,19-38.4l-0.1-13.9c0-1.7,1-3.6,2.4-4.3L321.1,283.2z"/></g><g transform="translate(0 0) translate(392 407) scale(0.94 1) translate(-392 -407)"><path fill="#fff" transform="translate(-1 -19) translate(372.9326339285715 422.86024143892746) scale(1.1 1) translate(-372.9326339285715 -422.86024143892746) translate(320 355) matrix(1.1868303571428573 0.6022475658952348 0 1 0 0) translate(-320 -355)" d="M406.8,371.8l-40.3,24.1c-1.1,0.6-1.9,1.3-1.9,2.6v10.5c0,1.3,0.9,1.8,1.9,1.2l40.9-24.8 c1.1-0.6,1.2-1.8,1.2-3.1V373C408.7,371.7,407.8,371.2,406.8,371.8z"/></g></svg></svg></span>
+    <span class="fc-name">Built with <b>freecode</b></span>
+    <span class="fc-try">Try it out <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12 12 4M5.6 4H12v6.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  </a>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="./" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span>Research</span><span class="sub">Library</span>
+  </a>
+  <nav class="topnav" aria-label="Main">
+    <a class="nav-link" href="briefs/">Briefs</a>
+    <a class="nav-link nav-keep" href="search/">Search</a>
+    <a class="nav-link" href="join/#request">Suggest a topic</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark appearance" title="Dark appearance">
+      <svg class="ti ti-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <svg class="ti ti-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    </button>
+    <a class="nav-cta" href="join/#newsletter">Join newsletter</a>
+  </nav>
+</header>
+
+<main>
+<!-- ============ HERO ============ -->
+<section class="hero" aria-labelledby="hero-title">
+  <p class="eyebrow">Research <span class="dot-sep" aria-hidden="true">·</span> A library of sourced briefs</p>
+  <h1 id="hero-title">Research worth keeping<span class="dot">.</span></h1>
+  <p class="hero-lede">Short, sourced briefs on the technology that keeps the internet safe — <b>how it works, where it breaks, and how to get it right.</b></p>
+  <form class="hero-search" action="search/" method="get" role="search" aria-label="Search the library">
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="m10.7 10.7 3.4 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    <label class="sr" for="hero-q">Search the library</label>
+    <input id="hero-q" name="q" type="search" placeholder="Search the library — TLS, passkeys, backups…" autocomplete="off" spellcheck="false">
+    <button class="btn btn-solid" type="submit">Search</button>
+  </form>
+  <div class="hero-actions">
+    <a class="btn btn-quiet" href="join/#newsletter">Join the newsletter</a>
+    <a class="text-link" href="briefs/">Browse all briefs <span class="chev" aria-hidden="true">›</span></a>
+  </div>
+  <ul class="hero-stats" aria-label="Library at a glance">
+    <li><b id="stat-briefs">17</b> briefs</li>
+    <li><b id="stat-internet">13</b> on internet safety</li>
+    <li><b id="stat-hardware">4</b> on hardware</li>
+    <li><b id="stat-sources">169</b> primary sources</li>
+  </ul>
+</section>
+
+<!-- ============ LATEST BRIEF ============ -->
+<section class="latest-wrap" aria-label="Latest brief">
+  <a class="latest" id="latest" href="briefs/secure-boot/" data-reveal aria-label="Latest brief: Before the operating system">
+    <div class="latest-copy">
+      <p class="eyebrow">Latest brief <span class="dot-sep" aria-hidden="true">·</span> Vol. 17 <span class="dot-sep" aria-hidden="true">·</span> Hardware</p>
+      <h3>Before the operating system.</h3>
+      <p class="latest-sub">How UEFI Secure Boot checks every signature from firmware to kernel — and what a valid signature still can’t promise.</p>
+      <span class="text-link">Read the brief <span class="chev" aria-hidden="true">›</span></span>
+    </div>
+    <div class="latest-visual" aria-hidden="true">
+      <div class="mini-bits" id="latest-bits"></div>
+      <p class="latest-fig"><b>Fig. 0</b> — a 128-bit strip drawn from the brief’s digest</p>
+    </div>
+  </a>
+</section>
+
+<!-- ============ CATALOGUE PREVIEW ============ -->
+<section class="cat" id="briefs" aria-labelledby="cat-title" style="scroll-margin-top:64px">
+  <div class="cat-head" data-reveal>
+    <div>
+      <p class="eyebrow">The catalogue</p>
+      <h2 class="cat-title" id="cat-title">Latest briefs.</h2>
+      <p class="cat-sub">The six newest, in reading order. The rest of the shelf — with search and filters — has its own page.</p>
+    </div>
+    <div class="cat-links">
+      <a class="btn btn-quiet" href="briefs/">All <span id="all-count">17</span> briefs</a>
+      <a class="text-link" href="search/">Search the library <span class="chev" aria-hidden="true">›</span></a>
+    </div>
+  </div>
+
+  <div class="grid" id="briefs-grid" data-limit="6"></div>
+  <p class="empty" id="empty" hidden>No briefs to show yet.</p>
+
+  <div class="cat-more">
+    <a class="btn btn-quiet" id="all-link" href="briefs/">View all <span id="all-count-2">17</span> briefs <span aria-hidden="true">›</span></a>
+  </div>
+
+  <noscript>
+    <p class="count-line">JavaScript is off, so the catalogue is not rendered here. Open the <a href="briefs/">full list of briefs</a>, or jump straight to <a href="briefs/secure-boot/">Vol. 17 — Before the operating system</a>.</p>
+  </noscript>
+</section>
+
+<!-- ============ REQUESTS + NEWSLETTER ============ -->
+<section class="split" aria-labelledby="join-title">
+  <div class="join-band" data-reveal>
+    <div>
+      <p class="eyebrow">Take part</p>
+      <h2 id="join-title">Requests &amp; newsletter.</h2>
+      <p class="lede">Suggest what to research next, or join the list for new briefs. Both live on one short page.</p>
+    </div>
+    <div class="join-links">
+      <a class="join-card" href="join/#request">
+        <span class="eyebrow">Requests</span>
+        <b>Suggest a topic</b>
+        <span class="join-sub">Tell us what to explain next — the best ideas become briefs.</span>
+        <span class="text-link">Open the form <span class="chev" aria-hidden="true">›</span></span>
+      </a>
+      <a class="join-card" href="join/#newsletter">
+        <span class="eyebrow">Newsletter</span>
+        <b>Join the list</b>
+        <span class="join-sub">One short email when a new brief is published.</span>
+        <span class="text-link">Join newsletter <span class="chev" aria-hidden="true">›</span></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ABOUT ============ -->
+<section class="about-wrap" aria-labelledby="about-title">
+  <div class="about" id="about" data-reveal style="scroll-margin-top:70px">
+    <h2 id="about-title">How this library works.</h2>
+    <div class="about-grid">
+      <div class="about-item">
+        <span class="n">01</span>
+        <h3>One idea per brief</h3>
+        <p>Each brief takes a single technology that makes the internet safer and answers four questions in order: where it is used, how it works, what the evidence shows, and where it breaks.</p>
+      </div>
+      <div class="about-item">
+        <span class="n">02</span>
+        <h3>Readable first, sourced always</h3>
+        <p>Written in plain language for programmers and curious readers. Claims that can be checked are linked to primary sources — standards, advisories, papers — and listed again on the last page.</p>
+      </div>
+      <div class="about-item">
+        <span class="n">03</span>
+        <h3>A growing shelf</h3>
+        <p>New briefs are added as the library grows, across internet safety and hardware. Every brief is a web page, kept short enough to finish in one sitting and exact enough to come back to.</p>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div class="site-foot-in">
+    <div>
+      <div class="foot-brand"><span class="fb-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span>Research</div>
+      <div class="foot-notes">
+        <span>Unofficial — an independent project, not affiliated with any company or standards body.</span>
+        <span>Made with freecode</span>
+      </div>
+    </div>
+    <div>
+      <a href="briefs/">Briefs</a><a href="search/">Search</a><a href="join/#request">Requests</a><a href="join/#newsletter">Newsletter</a><a href="#top">Back to top</a>
+      <div class="foot-notes" style="text-align:right">© 2026 Research · December 2026</div>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/library-data.js"></script>
+<script src="assets/library.js"></script>
+</body>
+</html>

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Requests &amp; newsletter — Research</title>
+<link rel="icon" type="image/svg+xml" href="../assets/research-logo.svg">
+<meta name="description" content="Suggest a topic for a future Research brief, or join the newsletter list for updates when a new brief is published.">
+<link rel="stylesheet" href="../assets/fonts.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#request">Skip to the form</a>
+
+<header class="topbar">
+  <a class="brand" href="../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span>Research</span><span class="sub">Library</span>
+  </a>
+  <nav class="topnav" aria-label="Main">
+    <a class="nav-link" href="../">Home</a>
+    <a class="nav-link" href="../briefs/">Briefs</a>
+    <a class="nav-link nav-keep" href="../search/">Search</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark appearance" title="Dark appearance">
+      <svg class="ti ti-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <svg class="ti ti-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    </button>
+    <a class="nav-cta" href="../briefs/">Read the briefs</a>
+  </nav>
+</header>
+
+<main>
+<section class="p-page" aria-labelledby="p-title">
+  <div class="s-head">
+    <p class="eyebrow">Requests &amp; newsletter</p>
+    <h1 id="p-title">Shape the next brief<span class="dot">.</span></h1>
+    <p>Two quick ways to take part: suggest a topic for a future brief, or join the list for updates when a new one is published.</p>
+  </div>
+
+  <nav class="p-jump" aria-label="On this page">
+    <a href="#request"><b>01</b> Suggest a topic</a>
+    <a href="#newsletter"><b>02</b> Newsletter</a>
+  </nav>
+
+  <div class="p-panels">
+    <div class="panel topics p-panel" id="request" data-reveal>
+      <p class="eyebrow">Requests</p>
+      <h2>What should we research next?</h2>
+      <p class="lede">Tell us what you want explained — a protocol, a standard, a piece of hardware. <b>The best suggestions become the next brief.</b></p>
+      <form class="form-row" id="topic-form" novalidate>
+        <label class="sr" for="topic-input">Topic to research</label>
+        <input id="topic-input" name="topic" type="text" maxlength="160" placeholder="e.g. How certificates are issued" autocomplete="off" required>
+        <button class="btn btn-solid" type="submit" id="topic-btn">Submit topic</button>
+      </form>
+      <p class="form-msg" id="topic-msg" role="status" aria-live="polite"></p>
+      <p class="form-note">No account needed. One line is enough — recent suggestions are below.</p>
+      <p class="recent-label" id="recent-label" hidden>Recently suggested</p>
+      <ul class="recent" id="recent-topics" aria-label="Recently suggested topics"></ul>
+    </div>
+
+    <div class="panel news p-panel" id="newsletter" data-reveal>
+      <div id="news-live">
+        <p class="eyebrow">Newsletter</p>
+        <h2>New research, in your inbox.</h2>
+        <p class="lede">Join the list for updates when a new brief is published — <b>one short email, nothing else.</b></p>
+        <form class="form-row" id="news-form" novalidate>
+          <label class="sr" for="news-email">Email address</label>
+          <input id="news-email" name="email" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email" required>
+          <button class="btn btn-solid" type="submit" id="news-btn">Join newsletter</button>
+        </form>
+        <p class="form-msg" id="news-msg" role="status" aria-live="polite"></p>
+        <ul class="p-facts" aria-label="What to expect">
+          <li><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>New briefs, when they’re out</li>
+          <li><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>No spam, no sharing</li>
+          <li><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Leave whenever you like</li>
+        </ul>
+      </div>
+      <div class="news-done" id="news-done" hidden>
+        <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="#0a1626" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <h2>You’re on the list.</h2>
+        <p class="lede">We’ll let you know when the next brief is out.</p>
+      </div>
+    </div>
+  </div>
+
+  <noscript>
+    <p class="count-line">Both forms need JavaScript. You can still browse the <a href="../briefs/">full list of briefs</a> or <a href="../search/">search the library</a>.</p>
+  </noscript>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div class="site-foot-in">
+    <div>
+      <div class="foot-brand"><span class="fb-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span>Research</div>
+      <div class="foot-notes">
+        <span>Unofficial — an independent project, not affiliated with any company or standards body.</span>
+        <span>Made with freecode</span>
+      </div>
+    </div>
+    <div>
+      <a href="../">Home</a><a href="../briefs/">Briefs</a><a href="../search/">Search</a><a href="#top">Back to top</a>
+      <div class="foot-notes" style="text-align:right">© 2026 Research · December 2026</div>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/library.js"></script>
+</body>
+</html>

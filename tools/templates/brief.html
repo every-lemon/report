@@ -1,0 +1,200 @@
+<!doctype html>
+<!--
+  BRIEF TEMPLATE — Research (research.freecode.page).
+  Normally created for you by:  node tools/new-brief.mjs <slug> "<Title>"
+  which fills {{TITLE}}, {{VOL}}, {{SERIES}}, {{DATE}}, {{MOTIF}}.
+
+  Styling comes from ../../assets/brief.css (shared by every brief).
+  Behaviour comes from ../../assets/brief.js at the end of the page: it draws
+  #bits from data-hex="{{MOTIF}}", drives the reading bar and scroll reveals.
+
+  Building blocks you can use inside any chapter (see the live briefs for real examples):
+    .stats > .stat (.v value, .l label)            headline numbers row
+    .takeaways > li > span > <b>lead</b>text       numbered summary list
+    .tbl-wrap > table.tbl (> caption, thead, tbody)   data table
+    .callout (.k kicker, p, .formula)              dark highlight box; .formula for equations
+    .duo > .card (.bad / .good)                    two contrasting cards
+    .flow > .stage (.no, .body, .chips)            vertical pipeline diagram
+    .trio > .card (.r, .pill)                      three side-by-side cards
+    .cases > .case (.year, .lesson)                incident / case-file cards
+    .codes > .code (.bar, pre with .c .k .s)       code blocks (escape < as &lt;)
+    .check > li > <b>title</b>text                 checklist
+    .pullquote (with span)                         closing quotation
+    .cite href="#ref-N"                            superscript citation, e.g. <a class="cite" href="#ref-1">[1]</a>
+    .figcap / .subhead / .lede / .drop / .hl / .small
+  Every chapter is one <section class="chapter" id="…"> and opens with a .ch-head
+  (number + label). Renumber .ch-head and .toc-list entries (two digits) as you
+  add or remove chapters.
+
+  Rules: the site is called Research; there are no PDFs; keep the two footer
+  notes (“Unofficial …” and “Made with freecode”) exactly as written.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{TITLE}} — {{SERIES}} | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="Research brief — replace this with one sentence that says what the brief covers.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. {{VOL}} — {{TITLE}}</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">{{SERIES}} series <span class="dot-sep" aria-hidden="true">·</span> Vol. {{VOL}} <span class="dot-sep" aria-hidden="true">·</span> {{DATE}}</p>
+  <h1>{{TITLE}}<span class="dot">.</span></h1>
+  <p class="cover-lede">One sentence that states the brief’s finding or question — <b>and a short, bold second clause.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="{{MOTIF}}" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the brief’s title"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256 of this brief’s title, all 256 output bits, one bit per cell. Every figure in this library is drawn from real data.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>4 sections</b></span><span>0 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The finding in one page</span></span></a>
+    <a href="#where"><span class="n">02</span><span><span class="t">Where it is used</span><span class="d">What the technology protects, and what breaks without it</span></span></a>
+    <a href="#breaks"><span class="n">03</span><span><span class="t">How it works — and where it breaks</span><span class="d">Mechanism, evidence, and documented failures</span></span></a>
+    <a href="#right"><span class="n">04</span><span><span class="t">Doing it right</span><span class="d">Practical rules and a checklist</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Primary documents and papers</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>One or two sentences saying what this brief covers and what it leaves out.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Replace this paragraph with a short abstract: the problem, the evidence, and what the reader will be able to do after reading.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">The whole brief in one sentence, set as a headline.</h2>
+
+  <p class="drop">Replace this paragraph. The opening paragraph explains why the subject matters and what the reader will be able to do after reading. Later paragraphs add the mechanism in plain language and state the scope of the brief.</p>
+  <p>A second paragraph gives the context: who is exposed, what the technology replaces, and what the brief will not cover. Link checkable claims to sources at the bottom of the page like this <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <!-- Example headline numbers — replace with real, sourced figures (or delete):
+  <div class="stats" role="group" aria-label="Key figures">
+    <div class="stat"><span class="v">00</span><p class="l">short label with units and a citation <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">00<small>x</small></span><p class="l">short label</p></div>
+    <div class="stat"><span class="v">00<small>%</small></span><p class="l">short label</p></div>
+    <div class="stat"><span class="v">00</span><p class="l">short label</p></div>
+  </div>
+  <p class="stats-cap">One line saying where the figures come from.</p>
+  -->
+
+  <ol class="takeaways">
+    <li><span><b>The first takeaway, in bold.</b>One or two sentences that a reader could repeat without notes.</span></li>
+    <li><span><b>The second takeaway.</b>Keep each item to a single clear idea.</span></li>
+    <li><span><b>The third takeaway.</b>Three items is usually the right number.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="where" aria-labelledby="h-where">
+  <div class="ch-head"><span class="num">02</span><span>Where it is used</span></div>
+  <h2 id="h-where">A headline that says what this chapter establishes.</h2>
+
+  <p>Replace this paragraph. Explain the setting: which protocol, layer or process the brief is about, and why its safety property matters in practice.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — What the technology protects</caption>
+      <thead><tr><th scope="col">Layer</th><th scope="col">What it supplies</th><th scope="col">If it fails</th></tr></thead>
+      <tbody>
+        <tr><td>First row</td><td>Concrete description of the job it does</td><td>The consequence, stated plainly</td></tr>
+        <tr><td>Second row</td><td>Concrete description</td><td>The consequence</td></tr>
+        <tr><td>Third row</td><td>Concrete description</td><td>The consequence</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — How to read this table, in one line.</p>
+</section>
+
+<section class="chapter" id="breaks" aria-labelledby="h-breaks">
+  <div class="ch-head"><span class="num">03</span><span>How it works — and where it breaks</span></div>
+  <h2 id="h-breaks">A headline that names the tension.</h2>
+
+  <p>Replace this paragraph. Explain the mechanism in plain language, then introduce the evidence: measurements, audits, or incidents.</p>
+
+  <!-- Example pair of contrasting cards:
+  <div class="duo">
+    <div class="card good"><span class="tag">What it protects well</span><h3>Short heading</h3><ul><li>Point</li><li>Point</li></ul><span class="eg">One-line summary</span></div>
+    <div class="card bad"><span class="tag">What it cannot cover</span><h3>Short heading</h3><ul><li>Point</li><li>Point</li></ul><span class="eg">One-line summary</span></div>
+  </div>
+  -->
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">04</span><span>Doing it right</span></div>
+  <h2 id="h-right">A headline that gives the practical rule.</h2>
+
+  <p>Replace this paragraph. State the rule a practitioner should follow, and for whom it is written.</p>
+
+  <div class="checkblock">
+  <h3 class="subhead">A short checklist</h3>
+  <ol class="check">
+    <li><b>First rule, as an imperative.</b>One sentence of why.</li>
+    <li><b>Second rule.</b>One sentence of why.</li>
+    <li><b>Third rule.</b>One sentence of why.</li>
+  </ol>
+  </div>
+
+  <blockquote class="pullquote">“A closing line worth remembering. <em>With emphasis where it matters.</em>”<span>One line of context</span></blockquote>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Replace these with the primary sources used in the brief: standards, advisories and papers. Citations in the text use the matching number, starting at <code>[1]</code>.</p>
+
+  <ol>
+    <li>Author or organisation, <i>“Title of the document”</i> (date).<span class="u"><a href="https://example.org/source-1">example.org/source-1</a></span></li>
+    <li>Author or organisation, <i>Title of the standard or paper</i> (date).<span class="u"><a href="https://example.org/source-2">example.org/source-2</a></span></li>
+    <li>Author or organisation, <i>“Title of the advisory”</i> (date).<span class="u"><a href="https://example.org/source-3">example.org/source-3</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>{{TITLE}}</b> — Research · {{SERIES}} series, Vol. {{VOL}}</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256 of the title · {{DATE}}</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>{{TITLE}} — Vol. {{VOL}} of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

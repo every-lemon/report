@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>A lock on the lookup — DNSSEC | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on DNSSEC: how digital signatures create a chain of trust from the DNS root down, how validation fails safely, and why signing the lookup does not encrypt it.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 05 — A lock on the lookup</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 05 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>A lock on the <em>lookup.</em></h1>
+  <p class="cover-lede">How DNSSEC signs the domain name system — <b>and why signing it still doesn’t encrypt it.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="25bffde448a0f6c44c11de40749428d9595e5dc2083f8981134ce7a0e57593e3" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word dnssec"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“dnssec”), all 256 output bits, one bit per cell. Every web visit starts with a lookup; DNSSEC is the signature that says the answer is genuine.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>9 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The whole idea in one page</span></span></a>
+    <a href="#trust"><span class="n">02</span><span><span class="t">The phone book nobody signs</span><span class="d">How DNS answers questions — and why any answer can be faked</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How DNSSEC works</span><span class="d">A chain of signatures from the root to your domain</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">What DNSSEC does not do</span><span class="d">No encryption, no adoption guarantee, and new ways to break a domain</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Sign, publish a DS record, monitor — and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Where signing fits in a safer internet</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs, NIST guidance and operator resources</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers DNSSEC as defined by the IETF’s DNS security extensions: signatures, key hierarchy, validation and the root of trust. It contrasts DNSSEC with encrypted transports such as DNS-over-HTTPS, which solve a different problem.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Every connection to a website, mail server or API begins with a DNS lookup: a question sent to a resolver that returns an answer — this name points to that address. DNS was designed without authentication, so a forged or altered answer can send a user to the wrong server before TLS ever begins. DNSSEC adds digital signatures to DNS records. Each zone signs its records with a private key, publishes the matching public key, and the parent zone signs a digest of that key. Starting from a trust anchor in the root, a validating resolver can verify the whole chain and refuse answers that do not check out. This brief explains that chain, what validation can and cannot guarantee, the operational pitfalls that cause signed domains to go dark, and how an organisation should deploy DNSSEC.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">Sign the answer, and a forged lookup stops being believable.</h2>
+
+  <p class="drop">When you type a web address, your device does not connect straight away. It first asks the domain name system to translate a human name into an IP address. That lookup is the internet’s phone book: fast, distributed and cached almost everywhere. It was also built with no way to verify that an answer is genuine or that it came from the domain it claims to describe.</p>
+
+  <p><b>DNSSEC</b> adds that verification. Each DNS zone signs its records with a private key; the matching public key is published as a DNSKEY record, and the parent zone publishes a DS record containing a hash of that key. Because the root zone’s keys are the trust anchor every validating resolver starts from, the signatures form a chain from the root down to the individual domain <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">13</span><p class="l">root server identities anchor the DNS tree, operated by twelve organisations across the globe</p></div>
+    <div class="stat"><span class="v">2</span><p class="l">key roles in a signed zone: a key-signing key that signs the DNSKEY set and a zone-signing key that signs the records</p></div>
+    <div class="stat"><span class="v">4</span><p class="l">record types added by DNSSEC: RRSIG, DNSKEY, DS and NSEC/NSEC3 for denial of existence</p></div>
+    <div class="stat"><span class="v">0</span><p class="l">bytes of confidentiality: DNSSEC signs answers but does not encrypt the questions or the replies</p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>DNSSEC proves an answer is authentic and complete.</b>A validating resolver can detect modified records, injected records and forged “this name does not exist” replies, and it returns an error instead of bad data.</span></li>
+    <li><span><b>It does not provide privacy.</b>Anyone on the path still sees which domain you looked up and what address it returned. That is the job of encrypted DNS transports such as DNS-over-TLS and DNS-over-HTTPS, which are complementary.</span></li>
+    <li><span><b>Signing adds a new way to fail.</b>An expired signature, a missing DS record or a clock mismatch turns a working domain into a signed-but-unreachable one for validating resolvers. Automation and monitoring are part of deployment, not extras.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="trust" aria-labelledby="h-trust">
+  <div class="ch-head"><span class="num">02</span><span>The phone book nobody signs</span></div>
+  <h2 id="h-trust">DNS was built to be fast and distributed — not trustworthy.</h2>
+
+  <p>DNS is a hierarchical database. A client asks a recursive resolver; the resolver walks from the root zone, to the top-level domain, to the authoritative server for the domain, and caches the result for a time set by the answer’s TTL. The reply that comes back is just data. Without a signature there is no way for the resolver — or your device behind it — to tell a real answer from one invented by anyone positioned to inject a packet.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — DNS attacks and what DNSSEC changes</caption>
+      <thead><tr><th scope="col">Attack</th><th scope="col">Without DNSSEC</th><th scope="col">With DNSSEC</th></tr></thead>
+      <tbody>
+        <tr><td>Cache poisoning</td><td>Attacker races the real server and slips a forged answer into a resolver’s cache</td><td>The forged answer carries no valid signature and fails validation</td></tr>
+        <tr><td>Record injection</td><td>A spoofed reply changes the address of a name on the way to the resolver</td><td>Signature check fails; the resolver treats the reply as bogus</td></tr>
+        <tr><td>Forged denial</td><td>Attacker claims a name does not exist to hide a real record</td><td>Signed denial records make it hard to fake nonexistence</td></tr>
+        <tr><td>Eavesdropping</td><td>Anyone on the path reads your lookups</td><td>Unchanged — DNSSEC does not encrypt</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — The first three rows are integrity problems; the last is a privacy problem and needs a different tool.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2008</span><h3>The Kaminsky cache-poisoning flaw</h3></div>
+      <p>Researcher Dan Kaminsky showed that a flaw in how resolvers handled failed lookups let an attacker poison a recursive resolver’s cache, so that every user of that resolver received a forged address for a popular name. Coordinated secrecy and a same-day patch rollout followed, and the episode became a signal moment for DNSSEC adoption.</p>
+      <div class="lesson"><b>Lesson</b>When the lookup can be forged, every layer built on top of it — including TLS — starts from the wrong destination.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2018</span><h3>The root key rollover</h3></div>
+      <p>ICANN replaced the root zone’s key-signing key for the first time, publishing the new key alongside the old and switching signing after a deliberate overlap period. Resolvers that had not updated their trust anchor continued to work during the overlap, then silently failed validation once the old key was retired.</p>
+      <div class="lesson"><b>Lesson</b>DNSSEC operations are chains of timing. Trust anchors, signatures and DS records all need owners and a calendar.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How DNSSEC works</span></div>
+  <h2 id="h-works">A signature at every level, linked by a digest the parent signs.</h2>
+
+  <p>A signed zone adds a public key to its data as a DNSKEY record, then signs each set of records with the private key and publishes the signature as an RRSIG record alongside the original data. The parent zone does not sign the child’s records directly; it publishes a DS record, a digest of the child’s key-signing key. Because the parent’s DS record is itself signed, a validator can follow the chain from the root down <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-4">[4]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>A resolver is configured with the root trust anchor</h3>
+        <p>Validating resolvers — including many public resolvers — ship with the root zone’s public key, the one fact not learned from DNS itself.</p>
+      </div>
+      <div class="chips"><span class="chip">trust anchor</span><span class="chip">root DNSKEY</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The root signs its own keys and the TLDs’ key digests</h3>
+        <p>The root zone signs its DNSKEY set and its DS records for top-level domains such as <code>.org</code>. The resolver verifies both with the trust anchor.</p>
+      </div>
+      <div class="chips"><span class="chip">root RRSIG</span><span class="chip">DS records</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>Each TLD signs its records and the next DS</h3>
+        <p>The registry for a top-level domain publishes its DNSKEY set, signs it, and publishes DS records for the domains beneath it. The chain extends one step further.</p>
+      </div>
+      <div class="chips"><span class="chip">TLD DNSKEY</span><span class="chip">DS for example.org</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The domain signs its own records</h3>
+        <p>The authoritative servers for a signed domain publish DNSKEY records and RRSIG signatures for its address, mail and other records, and signed denial records for names that do not exist.</p>
+      </div>
+      <div class="chips"><span class="chip">A / AAAA</span><span class="chip">MX / TXT</span><span class="chip">NSEC / NSEC3</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>The resolver returns Secure, Insecure or Bogus</h3>
+        <p>If every signature verifies, the answer is Secure. If a zone in the chain is unsigned, it is Insecure and treated as ordinary DNS. If a signature should exist and fails, it is Bogus and the resolver returns an error.</p>
+      </div>
+      <div class="chips"><span class="chip">Secure</span><span class="chip">Insecure</span><span class="chip">Bogus</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: a chain of digests</p>
+    <p>The root signs the digest of a top-level domain’s key. That domain signs the digest of your domain’s key. Your domain signs its records. A validator starting from the root trust anchor can therefore verify every link, and any altered answer or missing link breaks the chain.</p>
+    <div class="formula" role="img" aria-label="Trust chain from the root trust anchor through DNSKEY, DS, RRSIG and record">root trust anchor → DNSKEY(root) → DS(.org) → DNSKEY(.org) → DS(example.org) → DNSKEY(example.org) → RRSIG(record)</div>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>What DNSSEC does not do</span></div>
+  <h2 id="h-limits">Signed is not private, and signed is not automatically safe.</h2>
+
+  <p>DNSSEC is frequently oversold. It protects the integrity of DNS data for a validating resolver. It does not hide anything, does not force anyone to sign, and introduces operational failure modes serious enough that some large operators have chosen not to enable it on their own domains.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What DNSSEC gives you</span>
+      <h3>Authenticity</h3>
+      <ul>
+        <li>Answers that can be checked against a chain of signatures</li>
+        <li>Detection of injected or modified records</li>
+        <li>Signed proof of nonexistence for missing names</li>
+        <li>A foundation other security records can build on</li>
+      </ul>
+      <span class="eg">Data integrity from the root down</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What DNSSEC does not give you</span>
+      <h3>Privacy or policy</h3>
+      <ul>
+        <li>No encryption: queries and answers travel in the clear</li>
+        <li>No protection if the domain’s own key is stolen</li>
+        <li>No guarantee that the domain is honest</li>
+        <li>No protection for an unsigned domain’s records</li>
+      </ul>
+      <span class="eg">Encrypted transports are a separate choice</span>
+    </div>
+  </div>
+
+  <p><b>Signing can take a domain offline.</b> If a signature expires because a signer failed, if a DS record points at a key that has been rotated away, or if clocks on the signer drift far enough, validating resolvers return Bogus and users cannot resolve the name. A misconfigured DNSSEC rollout is an outage with a cryptographic cause.</p>
+
+  <p><b>Adoption depends on both ends.</b> A domain can sign its records, but protection only happens when the resolver in front of the user validates. Most large public resolvers do; many corporate and ISP resolvers still do not, so signing is a bet on the future as much as a control today.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Limit 01</span>
+      <h3>No confidentiality</h3>
+      <p>An observer still sees which name you asked for and the address you received. DNS-over-TLS and DNS-over-HTTPS encrypt the path, but neither carries DNSSEC’s authenticity by itself.</p>
+      <span class="pill">Pair with encrypted DNS</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Limit 02</span>
+      <h3>Key management</h3>
+      <p>Two keys per zone, timed rollovers, and a DS record at the registrar that must be updated in step. Automate signing and alert on signature expiry, or the calendar becomes the outage.</p>
+      <span class="pill">Automate rollovers</span>
+    </div>
+    <div class="card">
+      <span class="r">Limit 03</span>
+      <h3>Validation gaps</h3>
+      <p>A signed domain behind a resolver that does not validate is protected only on paper. Test with a validating resolver from outside your network to see what the world actually gets.</p>
+      <span class="pill">Test from outside</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Publish signed records, link them from the parent, then watch for expired signatures.</h2>
+
+  <p>Deployment is usually a switch at the DNS provider, followed by two steps people forget: checking the zone with a validating resolver, and monitoring that the signatures keep verifying. The parent link matters — a signed child zone with no DS record at the registrar is not validated by anyone.</p>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Enable DNSSEC signing at your DNS provider or run a signer yourself.</b>Automated providers handle key rollovers and re-signing on a schedule; confirm that signer and key rotation are automated.</li>
+    <li><b>Publish the DS record at your registrar.</b>The registry publishes it in the parent zone so validators can link your DNSKEY set to the chain above you.</li>
+    <li><b>Verify with a validating resolver from outside your network.</b>Query with DNSSEC validation enabled and check that the answer comes back Secure, not Insecure or Bogus.</li>
+    <li><b>Run a DNSViz-style check before and after every change.</b>Review every zone in the chain for expired signatures, missing DS records and algorithm mismatches.</li>
+    <li><b>Monitor signature expiry and signer health.</b>Alert well before a signature expires — an expired RRSIG makes the whole domain Bogus for validating resolvers.</li>
+    <li><b>Roll keys on a calendar, with overlap.</b>Publish new keys and DS records before retiring old ones so resolvers holding cached data can move across.</li>
+  </ol>
+  </div>
+
+  <p>For organisations that also want lookup privacy, DNSSEC and encrypted DNS are not alternatives. DNSSEC signs the data; an encrypted transport such as DNS-over-TLS or DNS-over-HTTPS protects the conversation between the client and the resolver. Using both together is the sane default <a class="cite" href="#ref-7">[7]</a>.</p>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">A verified lookup is the first signature in the chain of trust.</h2>
+
+  <p>DNSSEC does for the phone book what TLS does for the conversation: it attaches a signature that a resolver can check, and it makes clear when the chain of trust breaks. That closes the door on cache poisoning and forged answers for signed domains, without ever pretending to keep the lookup secret.</p>
+
+  <p>Its costs are operational, not theoretical. Signed zones need key owners, automated rollovers and alerting on expiry; unsigned zones stay as open as they have always been. For an organisation that already runs a website and mail, signing the records is one of the cheapest durable integrity controls it can publish.</p>
+
+  <blockquote class="pullquote">“DNSSEC tells you the answer is genuine. <em>It never said the answer was secret.</em>”<span>Integrity and privacy are different jobs</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Sign the records. Link the chain. Watch the expiry.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Published standards and operator resources. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>Arends, Austein, Larson, Massey &amp; Rose, <i>RFC 4033 — DNS Security Introduction and Requirements</i> (IETF, March 2005).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc4033">rfc-editor.org/rfc/rfc4033</a></span></li>
+    <li>Arends, Austein, Larson, Massey &amp; Rose, <i>RFC 4034 — Resource Records for the DNS Security Extensions</i> (IETF, March 2005).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc4034">rfc-editor.org/rfc/rfc4034</a></span></li>
+    <li>Arends, Austein, Larson, Massey &amp; Rose, <i>RFC 4035 — Protocol Modifications for the DNS Security Extensions</i> (IETF, March 2005).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc4035">rfc-editor.org/rfc/rfc4035</a></span></li>
+    <li>Kolkman &amp; Gieben, <i>RFC 6781 — DNSSEC Operational Practices, Version 2</i> (IETF, December 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6781">rfc-editor.org/rfc/rfc6781</a></span></li>
+    <li>Laurie, Sisson, Arends &amp; Blacka, <i>RFC 5155 — DNS Security (DNSSEC) Hashed Authenticated Denial of Existence</i> (IETF, March 2008).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc5155">rfc-editor.org/rfc/rfc5155</a></span></li>
+    <li>Dickinson, Gudmundsson, Hoffman &amp; Rose, <i>RFC 8624 — Algorithm Implementation Requirements and Usage Guidance for DNSSEC</i> (IETF, June 2019).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8624">rfc-editor.org/rfc/rfc8624</a></span></li>
+    <li>NIST, <i>SP 800-81-2 — Secure Domain Name System (DNS) Deployment Guide</i> (September 2013).<span class="u"><a href="https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-81-2.pdf">nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-81-2.pdf</a></span></li>
+    <li>ICANN, <i>DNSSEC — What is it and why is it important?</i>.<span class="u"><a href="https://www.icann.org/resources/pages/dnssec-what-is-it-why-important-2019-03-20-en">icann.org/resources/pages/dnssec-what-is-it-why-important</a></span></li>
+    <li>Cloudflare, <i>What is DNSSEC?</i> Learning Center.<span class="u"><a href="https://www.cloudflare.com/learning/dns/dnssec/">cloudflare.com/learning/dns/dnssec/</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>A lock on the lookup</b> — Research · Internet safety series, Vol. 05</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“dnssec”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>A lock on the lookup — Vol. 05 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

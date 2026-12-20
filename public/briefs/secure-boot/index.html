@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Before the operating system — UEFI Secure Boot and firmware integrity | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on UEFI Secure Boot: how firmware, signing keys and the boot chain work, what the PK, KEK, db and dbx databases mean, what Secure Boot does not stop, and how to keep firmware and revocation lists current.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 17 — Before the operating system</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Hardware series <span class="dot-sep" aria-hidden="true">·</span> Vol. 17 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Before the <em>operating system.</em></h1>
+  <p class="cover-lede">Long before Windows, Linux or macOS loads, firmware is already running and deciding what it will trust. <b>Secure Boot is the rule that only signed code may go next.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="d6a6b951724ffeb5b6004a93d771ae639f1fb27a390c4c29dd54216eab6411b7" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the words secure boot"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“secure-boot”), all 256 output bits, one bit per cell. The first code to run sets the rules for everything after it.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The boot chain in one page</span></span></a>
+    <a href="#first"><span class="n">02</span><span><span class="t">The first code that runs</span><span class="d">Firmware, the boot loader and the gap before the OS</span></span></a>
+    <a href="#keys"><span class="n">03</span><span><span class="t">The key hierarchy and the boot chain, step by step</span><span class="d">PK, KEK, db, dbx — and how Linux’s shim fits in</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">What Secure Boot does not stop</span><span class="d">Signed-but-vulnerable code, BlackLotus, and firmware bugs</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Keep it on, keep dbx and firmware current, and check</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">A chain is only as strong as its next link</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">NIST guidance, UEFI specification and platform documentation</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This hardware brief covers UEFI Secure Boot on PCs and servers, with a short note on Apple’s equivalent boot integrity. It is the third brief in the hardware series: Vol. 07 covered the TPM’s measured boot, which records what ran; this one covers Secure Boot, which refuses to run what is not signed.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Before an operating system starts, the machine’s firmware runs, finds a boot loader and hands control to it. That moment is attractive to attackers: code that runs before the OS can hide from it. UEFI Secure Boot makes firmware verify each boot component against cryptographic keys stored in firmware variables — the Platform Key, the Key Exchange Keys, the signature database (db) and the revocation database (dbx) — so unsigned or tampered boot code does not run. This brief explains that key hierarchy and the chain of signatures from firmware to kernel, including how Linux distributions use a Microsoft-signed shim. It then examines the limits: signed-but-vulnerable components such as the bootkit BlackLotus, firmware bugs, and features that process content after the operating system has started. It closes with practical checks for Windows, macOS and Linux.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">Whoever runs first sets the rules. Secure Boot makes that first runner check every signature after it.</h2>
+
+  <p class="drop">A computer does not start in Windows or Linux. It starts in firmware — the code stored on the motherboard, known on modern PCs as UEFI firmware — which initialises memory and devices, reads its configuration and loads a boot loader from disk. If an attacker can replace that boot loader, everything the operating system later does to protect itself can be bypassed: the OS is simply loaded by something hostile.</p>
+
+  <p><b>UEFI Secure Boot</b> closes that window with a chain of signatures. Firmware holds a small database of trusted keys and allowed signatures; before executing a boot component it checks that the component is signed by a key it trusts, or matches a hash it hashes. If nothing matches, the component does not run <a class="cite" href="#ref-2">[2]</a>. Since Windows 8, PC motherboards have been required to support it, and it is on by default on most machines shipped today.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">4</span><p class="l">UEFI variables that hold the trust decisions: PK, KEK, db and dbx <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">2012</span><p class="l">Windows 8 launched requiring Secure Boot support on new PCs, the point it became mainstream</p></div>
+    <div class="stat"><span class="v">2022</span><p class="l">CVE-2022-21894 — the Windows boot manager flaw exploited by the BlackLotus bootkit to bypass Secure Boot <a class="cite" href="#ref-8">[8]</a></p></div>
+    <div class="stat"><span class="v">3</span><p class="l">NIST publications behind firmware integrity: SP 800-147, 800-155 and 800-193 <a class="cite" href="#ref-3">[3]</a> <a class="cite" href="#ref-4">[4]</a> <a class="cite" href="#ref-5">[5]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Secure Boot is a signature check, not a reputation check.</b>It refuses code signed by a key in db and accepts everything else. A signed component with a vulnerability is still trusted until its signature is revoked in dbx.</span></li>
+    <li><span><b>Revocation is the part that fails silently.</b>BlackLotus used a validly signed, vulnerable boot manager. Machines that never received the dbx update stayed exploitable even with Secure Boot switched on.</span></li>
+    <li><span><b>Secure Boot and measured boot are partners.</b>Secure Boot decides what may run; the TPM records what did run so sealed secrets and remote attestation can tell whether the boot state changed. Neither does the other’s job.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="first" aria-labelledby="h-first">
+  <div class="ch-head"><span class="num">02</span><span>The first code that runs</span></div>
+  <h2 id="h-first">Everything the operating system trusts about itself starts with code the operating system did not write.</h2>
+
+  <p>On a PC, power-on begins in the <b>platform firmware</b>: UEFI firmware initialises the processor, memory and peripherals, applies its settings, and then looks for something to boot. That “something” is normally an EFI application on an EFI System Partition — Windows Boot Manager, a Linux boot loader such as GRUB or systemd-boot, or a unified kernel image. Firmware loads it, and the boot loader in turn loads the kernel.</p>
+
+  <p>The same shape exists on other platforms. Apple silicon Macs start in a boot ROM and proceed through signed boot stages to iBoot and the kernel, with a Signed System Volume for macOS <a class="cite" href="#ref-6">[6]</a>. Servers and phones have their own variants. The common property is that <em>something</em> runs before the OS, and whatever that something accepts becomes the foundation of the OS’s integrity claims.</p>
+
+  <p>Without verification, that foundation is just whatever is on disk. Attackers have long used <b>bootkits</b> — malware that infects the boot loader so it loads before the OS and can disable or hide from the OS’s defences. Secure Boot exists to make that harder: firmware and each later stage refuse to run the next component unless its signature checks out against a key the previous stage trusts.</p>
+</section>
+
+<section class="chapter" id="keys" aria-labelledby="h-keys">
+  <div class="ch-head"><span class="num">03</span><span>The key hierarchy and the boot chain, step by step</span></div>
+  <h2 id="h-keys">A database of allowed signatures, a database of revoked ones, and keys that control who may change them.</h2>
+
+  <p>UEFI stores Secure Boot state in authenticated firmware variables. The names are unglamorous but the roles are simple: one root of ownership, one set of keys allowed to update the rules, and the rules themselves <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — The Secure Boot variables that matter</caption>
+      <thead><tr><th scope="col">Variable</th><th scope="col">What it is</th><th scope="col">Who can change it</th></tr></thead>
+      <tbody>
+        <tr><td>PK — Platform Key</td><td>The root key for the platform; its presence is what switches Secure Boot into user mode</td><td>Firmware setup, when the platform is owned by the vendor or by the machine owner</td></tr>
+        <tr><td>KEK — Key Exchange Keys</td><td>Keys permitted to update db and dbx</td><td>Signed by the PK</td></tr>
+        <tr><td>db — Signature Database</td><td>Public keys, certificates and hashes of boot components that are allowed to run</td><td>Signed by a KEK or the PK</td></tr>
+        <tr><td>dbx — Forbidden Signatures Database</td><td>Hashes and certificates that must not run; the revocation list</td><td>Signed by a KEK or the PK</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — db says yes; dbx says never, even if db also says yes.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Firmware verifies its own integrity and the next stage</h3>
+        <p>On platforms with hardware root-of-trust or Intel Boot Guard / AMD Hardware Root of Trust, boot-block verification is rooted in the chip. Firmware then checks the boot loader it is about to run against db, minus anything in dbx <a class="cite" href="#ref-7">[7]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">PE/COFF signature</span><span class="chip">db lookup</span><span class="chip">dbx check</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The boot loader verifies the kernel</h3>
+        <p>Windows Boot Manager checks the signature of the Windows OS loader and the kernel. GRUB checks its configuration and, on secured systems, the Linux kernel and initramfs, which are signed by the distribution’s key.</p>
+      </div>
+      <div class="chips"><span class="chip">kernel signature</span><span class="chip">initramfs</span><span class="chip">kernel lockdown</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>Linux: shim bridges Microsoft’s key to the distribution’s</h3>
+        <p>Because PC firmware trusts Microsoft’s UEFI CA rather than each Linux vendor, distributions ship a small first-stage loader, <code>shim</code>, signed by Microsoft. Shim verifies GRUB and the kernel against the distributor’s key, and lets a machine owner enrol their own key through MOK <a class="cite" href="#ref-9">[9]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">shim</span><span class="chip">MOK</span><span class="chip">distro key</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Revocations arrive through dbx updates</h3>
+        <p>When a signed boot component turns out to be vulnerable, its hash goes into dbx. Firmware updates such as UEFI capsule updates, Windows updates or Linux’s fwupd deliver the new list. Until a machine receives it, the old signature still verifies.</p>
+      </div>
+      <div class="chips"><span class="chip">dbx update</span><span class="chip">capsule update</span><span class="chip">fwupd / LVFS</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: two different questions</p>
+    <p><b>Secure Boot</b> asks “was this boot component signed by a key I trust, and not revoked?” It is enforced before the component executes. <b>Measured boot</b>, via the TPM described in Vol. 07, asks “what actually ran, and does the record match what I expect?” It records a hash chain without blocking anything. Secure Boot prevents; measured boot detects and enables sealing. A machine can, and ideally does, use both.</p>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>What Secure Boot does not stop</span></div>
+  <h2 id="h-limits">A valid signature only proves who signed. It says nothing about whether the signer’s code is safe.</h2>
+
+  <p>The limits of Secure Boot follow directly from what it checks. It checks signatures. It does not check intent, vulnerability status, or what happens after the operating system is running.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What Secure Boot stops</span>
+      <h3>Tampering before the OS</h3>
+      <ul>
+        <li>An unsigned boot loader or kernel planted on disk</li>
+        <li>Editing the boot loader’s configuration to load something else</li>
+        <li>Classic bootkits that modify boot code directly</li>
+        <li>Booting an unauthorised USB or disc when configured to refuse it</li>
+      </ul>
+      <span class="eg">Code that was never signed does not run</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What it does not stop</span>
+      <h3>Signed code and everything after</h3>
+      <ul>
+        <li>An attacker booting a signed but vulnerable component (BlackLotus)</li>
+        <li>Machines that never received the dbx update revoking that component</li>
+        <li>Firmware bugs and malicious firmware updates</li>
+        <li>Malware, rootkits and user-mode attacks once the OS is up</li>
+      </ul>
+      <span class="eg">The lock trusts the key, not the code</span>
+    </div>
+  </div>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2022–23</span><h3>BlackLotus and the signed boot manager</h3></div>
+      <p>BlackLotus was a commercial UEFI bootkit sold to attackers. It bypassed Secure Boot on fully patched Windows 11 systems by exploiting <b>CVE-2022-21894</b>, a vulnerability in the Windows boot manager, to load a vulnerable but genuinely Microsoft-signed boot manager. From there it disabled OS protections and installed itself in the EFI System Partition. Microsoft and CISA responded by revoking the vulnerable boot manager in dbx through security updates <a class="cite" href="#ref-8">[8]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Secure Boot is only as current as its revocation list. A machine that does not apply firmware and dbx updates keeps trusting code that has already been shown to be dangerous.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">Ongoing</span><h3>Firmware is software, and it has bugs</h3></div>
+      <p>Firmware is large, written largely in C, and runs with the highest privileges. Vulnerabilities in UEFI implementations, signed firmware modules and the update mechanisms that deliver them are discovered regularly. NIST’s platform firmware resiliency guidance treats protection, detection and recovery of firmware as a lifecycle in its own right <a class="cite" href="#ref-5">[5]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Pick hardware from vendors that ship firmware updates reliably, and install them.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Leave Secure Boot on, let the revocation list update, and check that both really happened.</h2>
+
+  <p>For most people Secure Boot is already enabled and needs three habits: leave it enabled, install firmware and OS security updates that carry dbx changes, and know how to check the state if something stops booting. For Linux users there is one extra step — enrolling the machine owner key when a module such as a third-party driver needs signing.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Windows</span>
+      <h3>Check with msinfo32</h3>
+      <p>System Information reports “Secure Boot State”. Keep receiving Windows updates and OEM firmware updates; Windows Health Dashboard publishes guidance when a dbx update needs attention.</p>
+      <span class="pill">On + updated</span>
+    </div>
+    <div class="card mid">
+      <span class="r">macOS</span>
+      <h3>Boot integrity by default</h3>
+      <p>Apple silicon Macs verify each boot stage and seal the system volume; reduced security should be a deliberate choice, not an accident. Intel Macs with a T2 use the Secure Enclave for the same purpose <a class="cite" href="#ref-6">[6]</a>.</p>
+      <span class="pill">Full Security</span>
+    </div>
+    <div class="card">
+      <span class="r">Linux</span>
+      <h3>Check state and update firmware</h3>
+      <p>Use <code>mokutil --sb-state</code> to see whether Secure Boot is enabled, and <code>fwupdmgr</code> with the Linux Vendor Firmware Service to install firmware and dbx updates <a class="cite" href="#ref-10">[10]</a>.</p>
+      <span class="pill">shim + MOK</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A seven-point checklist</h3>
+  <ol class="check">
+    <li><b>Leave Secure Boot enabled.</b>If an installer asks you to disable it to boot, prefer a distribution that supports Secure Boot, or enrol its key afterwards. Disable it only for a specific, temporary reason.</li>
+    <li><b>Protect the firmware setup password.</b>If anyone can enter firmware settings, they can change the boot order or turn Secure Boot off.</li>
+    <li><b>Install OEM firmware updates as security updates.</b>Firmware bugs are patched through vendor updates; on Linux, fwupd and LVFS automate this <a class="cite" href="#ref-10">[10]</a>.</li>
+    <li><b>Apply OS updates promptly, because they carry dbx changes.</b>Revoking a vulnerable signed boot component now happens through the operating system’s update channel <a class="cite" href="#ref-8">[8]</a>.</li>
+    <li><b>For Linux, keep shim, GRUB and the kernel updated together.</b>A partly updated chain can fail to verify; use the distribution’s signed kernel packages and sign third-party modules with MOK <a class="cite" href="#ref-9">[9]</a>.</li>
+    <li><b>Do not treat Secure Boot as disk encryption.</b>It protects the boot path, not data at rest. Use full-disk encryption sealed to the TPM as described in Vol. 07.</li>
+    <li><b>Pair it with measured boot where available.</b>Enable TPM measurements so the state of the boot chain can be checked and reported, not merely enforced <a class="cite" href="#ref-1">[1]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Secure Boot moves the starting line of trust earlier. Updates keep that line from drifting backwards.</h2>
+
+  <p>UEFI Secure Boot has done what it set out to do: unsigned bootkits no longer boot on ordinary machines that leave it switched on, and the chain from firmware to kernel is verified at every link. Its key hierarchy is simple enough to understand in a minute, and it works quietly across most PCs sold in the last decade.</p>
+
+  <p>But a signature is a statement about origin, not about safety. The BlackLotus episode showed that the weakest link can be a genuine vendor component with a flaw, and that the real battle is over revocation lists and firmware updates that people actually install. The practical conclusion is modest and actionable: keep Secure Boot on, keep firmware and the OS applying updates, and remember that measured boot and disk encryption are what protect the secrets once the machine has started.</p>
+
+  <blockquote class="pullquote">“A signature proves who signed. <em>It does not make the code harmless.</em>”<span>Why Secure Boot needs revocation and updates to stay meaningful</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Leave it on. Update the revocation list. Check the state.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications, guidance and platform documentation. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">NIST, <i>SP 800-155 — BIOS Integrity Measurement Guidelines</i> (December 2011).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/155/final">csrc.nist.gov/pubs/sp/800/155/final</a></span></li>
+    <li id="ref-2">UEFI Forum, <i>UEFI Specification</i> — Secure Boot, authenticated variables and the boot manager.<span class="u"><a href="https://uefi.org/specifications">uefi.org/specifications</a></span></li>
+    <li id="ref-3">NIST, <i>SP 800-147 — BIOS Protection Guidelines</i> (April 2011).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/147/final">csrc.nist.gov/pubs/sp/800/147/final</a></span></li>
+    <li id="ref-4">NIST, <i>SP 800-147B — BIOS Protection Guidelines for Servers</i> (September 2014).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/147/b/final">csrc.nist.gov/pubs/sp/800/147/b/final</a></span></li>
+    <li id="ref-5">NIST, <i>SP 800-193 — Platform Firmware Resiliency Guidelines</i> (May 2018).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/193/final">csrc.nist.gov/pubs/sp/800/193/final</a></span></li>
+    <li id="ref-6">Apple, <i>Apple Platform Security — Boot process and Secure Boot</i>.<span class="u"><a href="https://support.apple.com/guide/security/boot-process-sec55e3b5b5b/web">support.apple.com/guide/security — Boot process</a></span></li>
+    <li id="ref-7">Microsoft, <i>Windows security — Secure Boot</i> and <i>Windows Secure Boot key creation and management guidance</i>.<span class="u"><a href="https://learn.microsoft.com/en-us/windows/security/hardware-security/secure-boot">learn.microsoft.com — Secure Boot</a></span></li>
+    <li id="ref-8">Microsoft Security Response Center, <i>Guidance for investigating attacks using CVE-2022-21894 (BlackLotus)</i> (April 2023); CISA, <i>Known Exploited Vulnerabilities Catalog — CVE-2022-21894</i>.<span class="u"><a href="https://msrc.microsoft.com/blog/2023/04/guidance-for-investigating-attacks-using-cve-2022-21894-the-blacklotus-campaign/">msrc.microsoft.com — CVE-2022-21894</a></span></li>
+    <li id="ref-9">Ubuntu / Debian documentation, <i>Secure Boot — shim, and Machine Owner Keys (MOK)</i>.<span class="u"><a href="https://discourse.ubuntu.com/t/secure-boot/15515">discourse.ubuntu.com — Secure Boot</a></span></li>
+    <li id="ref-10">fwupd project, <i>fwupd documentation</i>; Linux Vendor Firmware Service, <i>LVFS</i>.<span class="u"><a href="https://fwupd.org/">fwupd.org</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Before the operating system</b> — Research · Hardware series, Vol. 17</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“secure-boot”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Before the operating system — Vol. 17 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

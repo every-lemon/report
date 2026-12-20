@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sign in with… — OAuth 2.0, OpenID Connect and delegated access | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on OAuth 2.0 and OpenID Connect: how delegated sign-in works, why the authorization code flow with PKCE is the default, and where consent phishing and token leakage still get through.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 10 — Sign in with…</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 10 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Sign in <em>with…</em></h1>
+  <p class="cover-lede">How one website lets another act on your behalf — <b>and why “Log in with Google” is easy to get dangerously wrong.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="6e306c515177ca5a1968fe96b4d727833af2214eaf0922dfda29a1d0d063cf34" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word oauth"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“oauth”), all 256 output bits, one bit per cell. Delegation is a promise with a scope attached; the whole protocol is about keeping that promise small.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">Delegated access in one page</span></span></a>
+    <a href="#delegation"><span class="n">02</span><span><span class="t">Delegation, not authentication</span><span class="d">The four roles, and why OAuth alone is not a login system</span></span></a>
+    <a href="#flow"><span class="n">03</span><span><span class="t">The authorization code flow, step by step</span><span class="d">PKCE, the code exchange, and what each token is for</span></span></a>
+    <a href="#wrong"><span class="n">04</span><span><span class="t">Where it goes wrong</span><span class="d">Redirect tricks, consent phishing and tokens that leak</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Exact redirect matching, PKCE everywhere, and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Treat every token as a password with a short life</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs, OpenID Connect and security guidance</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers OAuth 2.0 and OpenID Connect as they are used for “Log in with…” and “Connect your account” buttons on the web. It focuses on the authorization code flow for web and native apps; mobile SDK specifics and SAML enterprise federation are out of scope.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>OAuth 2.0 is the standard behind almost every “Sign in with Google, Apple or GitHub” button, and behind every “Allow this app to read your calendar” prompt. It lets a user grant a third-party application limited access to an account without handing over the password. This brief explains the four roles in the protocol, walks through the authorization code flow with PKCE step by step, explains what access, refresh and identity tokens are for, and examines the mistakes that keep causing breaches: loose redirect URIs, implicit-flow assumptions, consent phishing and tokens stored where scripts can read them. It ends with the rules the current OAuth 2.0 security best practice expects developers to follow.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">A valet key for your account — issued by someone you trust, scoped to one job.</h2>
+
+  <p class="drop">When a website asks you to “Continue with Google”, you are not typing your Google password into that website. You are talking to Google, which asks whether you consent to share a few specific facts — your name, your email address — and then hands the website a token that proves the account exists and says what it may do. The website never sees the password. That idea, delegation through tokens, is what OAuth 2.0 standardises <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <p>OpenID Connect (OIDC) adds an identity layer on top of OAuth: an ID token that tells the application who you are, and a standard way to sign you in <a class="cite" href="#ref-5">[5]</a>. The pair now underpins sign-in across the web, and the security failures that recur are not breaks in the cryptography. They are old web problems — redirects that point somewhere unexpected, tokens placed where scripts can read them, and users persuaded to consent to the wrong thing.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">4</span><p class="l">roles in the protocol: resource owner, client, authorization server, resource server <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">1</span><p class="l">authorization code per sign-in, single-use and short-lived, exchanged at most once for tokens</p></div>
+    <div class="stat"><span class="v">43<small>–128</small></span><p class="l">characters of randomness required in the PKCE code verifier by RFC 7636 <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">0</span><p class="l">client secrets embedded in a public app should be trusted — PKCE replaces them for native and browser apps <a class="cite" href="#ref-4">[4]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>OAuth is for authorisation; OIDC is for sign-in.</b>Using a bare access token as proof of identity is a classic mistake. If you need to know who the user is, use OpenID Connect and validate the ID token.</span></li>
+    <li><span><b>The authorization code flow with PKCE is the default.</b>The implicit flow is deprecated and the password grant is gone from current guidance. Public clients — browser and native apps — cannot keep secrets, so PKCE and exact redirect matching carry the load <a class="cite" href="#ref-4">[4]</a>.</span></li>
+    <li><span><b>Tokens are passwords with a short life.</b>Keep access tokens short-lived, keep refresh tokens away from browser scripts, and revoke what you no longer need. Most real incidents come from token leakage, not from broken encryption.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="delegation" aria-labelledby="h-delegation">
+  <div class="ch-head"><span class="num">02</span><span>Delegation, not authentication</span></div>
+  <h2 id="h-delegation">OAuth answers “what may this app do?” — not “who is this person?”</h2>
+
+  <p>A useful way to keep OAuth straight is to read it as a problem about a <b>valet key</b>. Your car’s main key opens everything; a valet key opens the door and starts the engine but not the boot. OAuth lets you issue a valet key for an account: a calendar app gets permission to see events and nothing else, and you can take that permission back later without changing your password.</p>
+
+  <p>The protocol names four parties. The <b>resource owner</b> is the user. The <b>client</b> is the application asking for access. The <b>authorization server</b> is the account provider that authenticates the user and issues tokens. The <b>resource server</b> is the API that holds the data and accepts the token <a class="cite" href="#ref-1">[1]</a>. In a “Sign in with Google” flow, Google runs both servers; the website you are visiting is the client.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Tokens, and the job each one does</caption>
+      <thead><tr><th scope="col">Token</th><th scope="col">Who reads it</th><th scope="col">What it proves</th><th scope="col">Typical lifetime</th></tr></thead>
+      <tbody>
+        <tr><td>Authorization code</td><td>Only the client, at the token endpoint</td><td>That the user approved this client for these scopes</td><td>Seconds to a minute; single use</td></tr>
+        <tr><td>Access token <a class="cite" href="#ref-2">[2]</a></td><td>The resource server</td><td>That the bearer may call this API for the granted scopes</td><td>Minutes to an hour</td></tr>
+        <tr><td>Refresh token</td><td>Only the client</td><td>That the client may obtain new access tokens later</td><td>Days to months, until revoked</td></tr>
+        <tr><td>ID token <a class="cite" href="#ref-5">[5]</a></td><td>The client (OpenID Connect only)</td><td>Who the user is, signed by the identity provider</td><td>Minutes; consumed at sign-in</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Access tokens are for APIs, ID tokens are for sign-in. Mixing them up is where “OAuth is not authentication” bites.</p>
+
+  <p>An access token is usually a <b>bearer token</b>: whoever holds it can use it, like cash. Its format is the server’s choice; one common profile carries it as a signed JSON Web Token (JWT) <a class="cite" href="#ref-7">[7]</a>. That is why it should live briefly, be sent only over TLS, and never appear in URLs where it ends up in logs and browser history <a class="cite" href="#ref-2">[2]</a>. The refresh token is more sensitive still, because it mints new access tokens; it belongs in a place only the client controls.</p>
+</section>
+
+<section class="chapter" id="flow" aria-labelledby="h-flow">
+  <div class="ch-head"><span class="num">03</span><span>The authorization code flow, step by step</span></div>
+  <h2 id="h-flow">Send the browser for a code. Exchange that code from your server, with proof that it was you.</h2>
+
+  <p>The authorization code flow exists to keep secrets out of the browser’s address bar. The browser is only a courier between the client and the authorization server; the sensitive exchange happens directly between the two servers over TLS.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The client creates fresh random values</h3>
+        <p>A <code>state</code> value ties the response to this browser session. For PKCE, the client also invents a long random <code>code_verifier</code> (43–128 characters) and hashes it into a <code>code_challenge</code> <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">state</span><span class="chip">code_verifier</span><span class="chip">code_challenge</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The browser is sent to the authorization server</h3>
+        <p>The redirect carries <code>response_type=code</code>, the client ID, an exact <code>redirect_uri</code>, the requested <code>scope</code>, <code>state</code> and the PKCE <code>code_challenge</code>.</p>
+      </div>
+      <div class="chips"><span class="chip">response_type=code</span><span class="chip">redirect_uri</span><span class="chip">scope</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The user signs in and consents</h3>
+        <p>Authentication happens on the authorization server’s own page, not inside the client. The user sees which application is asking and which permissions it wants, then approves or refuses <a class="cite" href="#ref-1">[1]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">sign-in</span><span class="chip">consent screen</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The browser returns with a code</h3>
+        <p>The authorization server redirects back to the registered <code>redirect_uri</code> with a one-time <code>code</code> and the original <code>state</code>, which the client checks before going on.</p>
+      </div>
+      <div class="chips"><span class="chip">code</span><span class="chip">state check</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>The client exchanges the code from its backend</h3>
+        <p>The client posts the code and its <code>code_verifier</code> to the token endpoint. The authorization server checks the hash matches the earlier challenge. An intercepted code is useless without the verifier <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">POST /token</span><span class="chip">code_verifier</span><span class="chip">S256</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">6</span>
+      <div class="body">
+        <h3>Tokens are issued and used</h3>
+        <p>The response carries an access token, often a refresh token, and — with OpenID Connect — a signed ID token. The client calls the API with the access token and validates the ID token’s issuer, audience, signature and expiry <a class="cite" href="#ref-5">[5]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">access token</span><span class="chip">ID token</span><span class="chip">refresh token</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: PKCE</p>
+    <p><b>Proof Key for Code Exchange</b> (<a class="cite" href="#ref-3">[3]</a>) was designed for apps that cannot keep a client secret, but it now protects confidential clients too, because it binds the authorization request to the token exchange. The client sends a hash first and the original value second; anyone who steals the code in between has neither.</p>
+    <div class="formula" role="img" aria-label="code challenge equals BASE64URL of the SHA-256 hash of the code verifier">code_challenge = BASE64URL( SHA-256( code_verifier ) )</div>
+    <p>With the <code>S256</code> method, the authorization server hashes the verifier at the token endpoint and compares it with the challenge it stored when it issued the code. A plain method also exists in the RFC, but the latest security guidance requires S256 <a class="cite" href="#ref-4">[4]</a>.</p>
+  </div>
+</section>
+
+<section class="chapter" id="wrong" aria-labelledby="h-wrong">
+  <div class="ch-head"><span class="num">04</span><span>Where it goes wrong</span></div>
+  <h2 id="h-wrong">The cryptography holds. The failures happen in redirects, consent screens and browser storage.</h2>
+
+  <p>None of the serious, recurring OAuth incidents involve someone breaking TLS or forging a token. They come from the surrounding web: a redirect parameter that the client validates too loosely, a page where users approve access for the wrong app, or a token sitting in a place an attacker’s script can read.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What the protocol protects well</span>
+      <h3>Passwords and scope</h3>
+      <ul>
+        <li>The client never sees the user’s password</li>
+        <li>Access is limited to the scopes the user approved</li>
+        <li>Codes are single-use and tied to the client and redirect URI</li>
+        <li>Users can revoke a connection without changing their password</li>
+      </ul>
+      <span class="eg">Delegation stays narrow and reversible</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What it cannot cover on its own</span>
+      <h3>Rough edges in the client and the user</h3>
+      <ul>
+        <li>A <code>redirect_uri</code> that accepts open redirects or extra paths</li>
+        <li>Tokens stored in <code>localStorage</code> and lifted by cross-site scripting</li>
+        <li>Users approving real access for an app they do not recognise</li>
+        <li>Access tokens reused as login proof, or never expired</li>
+      </ul>
+      <span class="eg">Consent is only as meaningful as the screen that asks</span>
+    </div>
+  </div>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">Pattern</span><h3>Redirect URI confusion</h3></div>
+      <p>The authorization server only sends the code to a redirect URI the client registered. If that URI is a page with an open redirect, allows arbitrary paths or query parameters, or accepts <code>http</code> or wildcard subdomains, an attacker can craft a link that looks like the real sign-in and have the code delivered to themselves <a class="cite" href="#ref-4">[4]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Compare redirect URIs as exact strings, and never let user input choose where the browser goes next.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">Pattern</span><h3>Consent phishing</h3></div>
+      <p>Instead of stealing a password, an attacker registers an innocent-looking app with a real provider and persuades a user to click “Allow”. The app then has legitimate tokens with legitimate access — often to read mail or files — and no password was ever compromised <a class="cite" href="#ref-4">[4]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Review which apps can access your accounts, and as a developer show the provider’s exact scopes and app name on your consent screen. Protect the account itself with a phishing-resistant authenticator <a class="cite" href="#ref-10">[10]</a>.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">Pattern</span><h3>Tokens where scripts can read them</h3></div>
+      <p>A single-page app that keeps its access and refresh tokens in <code>localStorage</code> or session storage owns nothing secret any more: any injected script on the page can copy them out, and a long-lived refresh token turns that script into lasting access. Sending tokens to the browser at all is a trade-off with a cost.</p>
+      <div class="lesson"><b>Lesson</b>Keep refresh tokens on the server behind an HttpOnly, Secure, SameSite cookie, and keep access tokens short-lived.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Treat the client as hostile territory: exact redirects, PKCE always, and tokens behind your server.</h2>
+
+  <p>The current security guidance for OAuth 2.0 — RFC 9700, which replaced the older threat model in 2025 — reads as a list of removals. Implicit grant: do not use. Resource owner password grant: do not use. Bearer tokens in query parameters: do not use. For browser-based applications the recommended shape is a backend-for-frontend: the browser holds a session cookie, the server holds the tokens <a class="cite" href="#ref-4">[4]</a>. The OWASP cheat sheet covers the same rules in implementation order <a class="cite" href="#ref-9">[9]</a>.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Choice 01</span>
+      <h3>Which flow</h3>
+      <p>Server-rendered and single-page apps: authorization code with PKCE, exchanged server-side. Native apps: the same flow with PKCE through the system browser, never an embedded webview.</p>
+      <span class="pill">Code + PKCE</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Choice 02</span>
+      <h3>Which token where</h3>
+      <p>Access tokens stay short-lived and are accepted only by the API. Refresh tokens are rotated and bound to the client. ID tokens are checked for issuer, audience, expiry and signature before you trust them <a class="cite" href="#ref-5">[5]</a>.</p>
+      <span class="pill">Short and server-side</span>
+    </div>
+    <div class="card">
+      <span class="r">Choice 03</span>
+      <h3>Which scope</h3>
+      <p>Ask for the narrowest scopes the feature needs. Request more later, when the user asks for the feature that requires it. Validate that the token that comes back actually carries the scopes you assume <a class="cite" href="#ref-4">[4]</a>.</p>
+      <span class="pill">Least privilege</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A seven-point checklist for the client</h3>
+  <ol class="check">
+    <li><b>Register exact redirect URIs and compare them as exact strings.</b>No wildcards, no query strings, no open redirects. Redirect only to paths the client controls.</li>
+    <li><b>Use PKCE with S256 on every flow, including confidential clients.</b>The extra hash costs nothing and protects against code interception.</li>
+    <li><b>Keep <code>state</code> or the OpenID Connect <code>nonce</code> and verify it on return.</b>Both tie the incoming response to the browser session that started the request.</li>
+    <li><b>Do not use implicit or password grants, and never put tokens in URLs.</b>RFC 9700 recommends against them, and logs, referrers and browser history keep URLs for a long time <a class="cite" href="#ref-4">[4]</a>.</li>
+    <li><b>Keep tokens out of script-readable storage.</b>Prefer a server session with the tokens held server-side; if the browser must hold an access token, keep it in memory and short-lived.</li>
+    <li><b>Validate ID tokens before you create a session.</b>Check signature against the provider’s published keys, then issuer, audience, expiry and nonce <a class="cite" href="#ref-5">[5]</a>.</li>
+    <li><b>Rotate refresh tokens and revoke on sign-out or password change.</b>Use the revocation endpoint so a copied refresh token stops working <a class="cite" href="#ref-6">[6]</a>.</li>
+  </ol>
+  </div>
+
+  <p class="small">For developers newer to the topic, the <a href="https://www.rfc-editor.org/rfc/rfc6749">RFC 6749</a> text and the OpenID Connect Core specification are readable enough to follow alongside the checklist; the OAuth 2.1 draft consolidates these changes into a single document <a class="cite" href="#ref-8">[8]</a>.</p>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">A sign-in button is a delegation of trust. Make the delegation small, provable and revocable.</h2>
+
+  <p>OAuth and OpenID Connect solved a real problem elegantly: they let a user hand a third party a limited key instead of a password. The protocol itself is mature, and the direction of travel is clear — fewer grants, more PKCE, tokens kept behind the server, and a single consolidated best-practice document in place of years of advisories.</p>
+
+  <p>What remains hard is everything around the protocol. Redirect URIs are still web pages, consent screens are still social engineering targets, and browser storage still leaks. So the right disposition for anyone building a sign-in button is suspicion of their own convenience: exact matches, short lifetimes, least scope, and a revocation path that works before the incident rather than after it.</p>
+
+  <blockquote class="pullquote">“The password never leaves the provider. <em>Make sure the token doesn’t leave, either.</em>”<span>Delegated access, kept narrow and short-lived</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Use OIDC when you need identity. Use PKCE when you need a code. Keep the tokens on your side.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications and current security guidance. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">Hardt, D. (ed.), <i>RFC 6749 — The OAuth 2.0 Authorization Framework</i> (IETF, October 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6749">rfc-editor.org/rfc/rfc6749</a></span></li>
+    <li id="ref-2">Jones, M., Hardt, D., <i>RFC 6750 — The OAuth 2.0 Authorization Framework: Bearer Token Usage</i> (IETF, October 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6750">rfc-editor.org/rfc/rfc6750</a></span></li>
+    <li id="ref-3">Sakimura, N., Bradley, J., Agarwal, N., <i>RFC 7636 — Proof Key for Code Exchange by OAuth Public Clients</i> (IETF, September 2015).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc7636">rfc-editor.org/rfc/rfc7636</a></span></li>
+    <li id="ref-4">Lodderstedt, T., Bradley, J., Labunets, A., Fett, D., <i>RFC 9700 — Best Current Practice for OAuth 2.0 Security</i> (IETF, January 2025).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9700">rfc-editor.org/rfc/rfc9700</a></span></li>
+    <li id="ref-5">Sakimura, N., Bradley, J., Jones, M., de Medeiros, B., Mortimore, C., <i>OpenID Connect Core 1.0</i> (OpenID Foundation).<span class="u"><a href="https://openid.net/specs/openid-connect-core-1_0.html">openid.net/specs/openid-connect-core-1_0.html</a></span></li>
+    <li id="ref-6">Richer, J. (ed.), <i>RFC 7009 — OAuth 2.0 Token Revocation</i> (IETF, August 2013).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc7009">rfc-editor.org/rfc/rfc7009</a></span></li>
+    <li id="ref-7">Jones, M., Hunt, P., Nadalin, A., <i>RFC 9068 — JSON Web Token (JWT) Profile for OAuth 2.0 Access Tokens</i> (IETF, October 2021).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9068">rfc-editor.org/rfc/rfc9068</a></span></li>
+    <li id="ref-8">IETF OAuth Working Group, <i>The OAuth 2.1 Authorization Framework</i> (draft-ietf-oauth-v2-1, work in progress).<span class="u"><a href="https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/">datatracker.ietf.org/doc/draft-ietf-oauth-v2-1</a></span></li>
+    <li id="ref-9">OWASP, <i>OAuth 2.0 Cheat Sheet</i> and <i>JSON Web Token for Java Cheat Sheet</i> — OWASP Cheat Sheet Series.<span class="u"><a href="https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html">cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html</a></span></li>
+    <li id="ref-10">Grassi, P. A., Garcia, M. E., Fenton, J. L., <i>NIST SP 800-63-3 — Digital Identity Guidelines</i> (NIST, June 2017; and SP 800-63B, Authentication and Lifecycle Management).<span class="u"><a href="https://pages.nist.gov/800-63-3/">pages.nist.gov/800-63-3</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Sign in with…</b> — Research · Internet safety series, Vol. 10</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“oauth”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Sign in with… — Vol. 10 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

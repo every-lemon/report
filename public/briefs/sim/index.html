@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The chip that owns the line — What a SIM card really does, why SMS codes are fragile, and how SIM swapping takes over accounts | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A hardware research brief on the SIM card: how a smart card proves a subscriber’s identity to the network without revealing its secret key, how SIM swapping and signalling weaknesses take over phone numbers, what eSIM changes, and how to harden accounts against number takeover.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 15 — The chip that owns the line</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Hardware series <span class="dot-sep" aria-hidden="true">·</span> Vol. 15 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>The chip that <em>owns the line.</em></h1>
+  <p class="cover-lede">What a SIM card really does, why SMS codes are fragile, and how SIM swapping takes over accounts — <b>and what still stops it.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="507a9a8be3d145a86daa9644b28bf42a8dc0720d8baeabdf0406c393692bf082" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word sim"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“sim”), all 256 output bits, one bit per cell. A SIM card is a computer whose only secret is a key it never shows.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The SIM card in one page</span></span></a>
+    <a href="#card"><span class="n">02</span><span><span class="t">A computer inside a card</span><span class="d">IMSI, the secret key, and the challenge-response that proves who you are</span></span></a>
+    <a href="#swap"><span class="n">03</span><span><span class="t">How the number gets stolen</span><span class="d">SIM swapping, signalling weaknesses, and why the number became valuable</span></span></a>
+    <a href="#esim"><span class="n">04</span><span><span class="t">eSIM and the baseband</span><span class="d">What the embedded SIM changes, and the privileged firmware underneath it</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">The authenticator ladder, carrier locks, and a checklist for individuals</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">The number is an address, not an identity</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Standards, consumer guidance and security research</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This hardware brief covers the SIM and eSIM as secure elements, the cellular authentication protocols that use them, and the fraud that targets the phone number rather than the card. It looks at consumer mobile accounts, not carrier core-network engineering, and it keeps to published standards and consumer guidance.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>A SIM card is a smart card: a small computer with a processor, memory and its own operating system. Its job is to hold the subscriber identity and a long-term secret key that is shared with the home network and never leaves the card. When the phone attaches to a network, the network sends a challenge and the card computes a response from that key; the network checks the answer. That challenge-response is the basis of cellular authentication in the 3GPP specifications. The design is sound at the card level, yet the phone number it carries became a second factor for banks, email and social accounts — so the number itself became the target. An attacker who persuades a carrier to move a number to a new SIM inherits every SMS code and recovery call sent to it. This brief explains how the card works, how SIM swapping and signalling weaknesses take a number over, what eSIM changes and what it does not, why the baseband processor is a privileged attack surface, and how to reduce reliance on SMS before it is the only thing standing between an attacker and an account.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">The SIM is a tiny computer that proves who you are without showing its key.</h2>
+
+  <p class="drop">Take the SIM card out of a phone and the phone still works — as a small tablet. Put a different card in and it is a different subscriber on the network. That is because the card, not the handset, carries the identity: the subscriber identifier the network looks up, and a long-term secret key shared with the subscriber’s home network. In the 3GPP security architecture the network sends a random challenge, the card computes a response using its key, and the network checks that the response is correct <a class="cite" href="#ref-1">[1]</a>. The key itself never crosses the air interface.</p>
+
+  <p>The system worked as designed. What changed is what everyone else built on top of the phone number. Banks, email providers and social networks learned to send one-time codes and account-recovery calls to it, which made control of a number almost as valuable as control of the accounts behind it. A criminal who talks a carrier into issuing a replacement SIM for someone else’s number receives every code sent to that number from then on <a class="cite" href="#ref-6">[6]</a>.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">1</span><p class="l">long-term secret key shared between the SIM and its home network; the card proves it knows the key without revealing it <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">0</span><p class="l">times that key leaves the card during normal authentication — the network verifies a response, not the key <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">5G</span><p class="l">the generation whose security architecture conceals the subscriber’s permanent identity over the radio link <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">SMS</span><p class="l">treated by NIST’s digital identity guidelines as a restricted authenticator, for use only where stronger options are unavailable <a class="cite" href="#ref-3">[3]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>The card is well designed for the job it was given.</b>The SIM authenticates a subscriber to a network with a challenge-response protocol, and its secret key is built to stay inside the chip <a class="cite" href="#ref-1">[1]</a>.</span></li>
+    <li><span><b>The weak point is the number, not the cryptography.</b>SIM swapping abuses the carrier’s customer-service process, not the card’s maths. An attacker who moves the number receives every SMS code and recovery call sent to it <a class="cite" href="#ref-6">[6]</a>.</span></li>
+    <li><span><b>Stop making SMS the last line of defence.</b>Passkeys, authenticator apps and hardware keys do not travel through the carrier’s switch, so a ported number does not hand them over <a class="cite" href="#ref-3">[3]</a> <a class="cite" href="#ref-10">[10]</a>.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="card" aria-labelledby="h-card">
+  <div class="ch-head"><span class="num">02</span><span>A computer inside a card</span></div>
+  <h2 id="h-card">The network asks a question. The card answers with its secret. The secret stays home.</h2>
+
+  <p>A SIM is a smart card, and inside the plastic it is a complete little computer: a processor, memory, a card operating system and storage for the subscriber identity and other data. The identity the network uses is the <b>IMSI</b> — the international mobile subscriber identity — which tells the home network which subscriber record to look up. Alongside it sits the long-term key, often called <b>Ki</b> in 2G and <b>K</b> in the 3G and later architecture, which is shared only with the subscriber’s home network <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <p>Authentication then works like a challenge and a correct answer, never like a password. The procedure is called <b>Authentication and Key Agreement</b> (AKA), and the 3GPP specifications define it for 3G, 4G and 5G <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>The home network holds the subscriber record</h3>
+        <p>When a phone attaches, its home network generates an authentication vector from the subscriber’s secret key: a random challenge, an expected response, and key material for encrypting the session. The challenge is fresh every time.</p>
+      </div>
+      <div class="chips"><span class="chip">home network</span><span class="chip">RAND</span><span class="chip">authentication vector</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The serving network sends the challenge</h3>
+        <p>The network the phone is attached to forwards the random challenge to the handset. In the 3G design it also sends an authentication token that lets the card check the challenge came from a network holding the right key.</p>
+      </div>
+      <div class="chips"><span class="chip">RAND</span><span class="chip">AUTN</span><span class="chip">air interface</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The card computes the answer</h3>
+        <p>The SIM feeds the challenge and its secret key into the AKA algorithm and returns a response, along with session keys derived for encryption and integrity. The key itself is never transmitted.</p>
+      </div>
+      <div class="chips"><span class="chip">SIM</span><span class="chip">RES</span><span class="chip">CK · IK</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The network compares, and the session starts</h3>
+        <p>If the response matches the expected value, the subscriber is authenticated and the derived keys protect the traffic. A wrong response gets no session — and crucially, a copied response is useless for the next attach, because the next challenge is different.</p>
+      </div>
+      <div class="chips"><span class="chip">RES = XRES</span><span class="chip">session keys</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>5G adds a check back to the home network</h3>
+        <p>In the 5G architecture the serving network never sees the long-term key. The home network verifies the card’s response and confirms it to the serving network, so a compromised serving network cannot quietly impersonate the subscriber <a class="cite" href="#ref-2">[2]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">home-network confirmation</span><span class="chip">no key to serving network</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: authentication, not secrecy of the number</p>
+    <p><b>The card proves who you are to the network. It does not protect the phone number as an account credential.</b> The number is a routing address. Once SMS and voice calls to that number are treated as proof of identity by a bank or an email provider, anyone who controls the number inherits that proof — and the SIM’s cryptography is not involved in that transaction at all <a class="cite" href="#ref-3">[3]</a>.</p>
+    <p>That is why the standards and the fraud live on different layers. AKA protects the radio session between handset and network. SMS-based account recovery happens minutes or years later, on top of the messaging service, and depends on the carrier’s business processes rather than on the card <a class="cite" href="#ref-1">[1]</a>.</p>
+  </div>
+</section>
+
+<section class="chapter" id="swap" aria-labelledby="h-swap">
+  <div class="ch-head"><span class="num">03</span><span>How the number gets stolen</span></div>
+  <h2 id="h-swap">SIM swapping attacks the carrier’s paperwork, not the card’s cryptography.</h2>
+
+  <p>SIM swapping is straightforward in principle. An attacker gathers enough personal information about a target — often from phishing, data breaches or social media — then contacts the mobile carrier, poses as the victim, and asks for the number to be moved to a new SIM or a new device. The carrier cancels the old card, the attacker’s card takes over the number, and every SMS and call aimed at the victim now lands with the attacker <a class="cite" href="#ref-6">[6]</a>. The FCC and the FBI both treat it as a form of cell phone fraud and identity theft that is reported to carriers and to law enforcement <a class="cite" href="#ref-6">[6]</a> <a class="cite" href="#ref-7">[7]</a>.</p>
+
+  <div class="cases">
+    <div class="case">
+      <div class="case-top"><span class="year">Attack 01</span><h3>Social engineering the carrier</h3></div>
+      <p>The attacker calls or visits a store with a plausible story and whatever personal details they have collected: a date of birth, an address, the last four digits of a payment card, a recent call history. The carrier’s representative is the target, not the cryptographic chip. Once the number is reissued, password resets for email and banking arrive at the attacker’s handset <a class="cite" href="#ref-6">[6]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Ask your carrier to add a port-out PIN or account lock, and set up an app-based or in-person confirmation for SIM changes where it is offered <a class="cite" href="#ref-9">[9]</a>.</div>
+    </div>
+    <div class="case">
+      <div class="case-top"><span class="year">Attack 02</span><h3>Abusing signalling between networks</h3></div>
+      <p>Calls and SMS do not travel over one network. They cross other carriers’ networks through signalling protocols such as SS7 and, in newer core networks, Diameter. These protocols were built for a world of trusted operators, and researchers have repeatedly shown that an attacker with access to a carrier’s signalling network can redirect or intercept messages and calls <a class="cite" href="#ref-2">[2]</a>.</p>
+      <div class="lesson"><b>Lesson</b>This is a carrier and standards problem more than an individual one. 5G’s security architecture tightens the trust model, which is one reason the migration matters <a class="cite" href="#ref-2">[2]</a>.</div>
+    </div>
+    <div class="case">
+      <div class="case-top"><span class="year">Attack 03</span><h3>Taking over the account behind the number</h3></div>
+      <p>Once the number is controlled, the attacker uses “forgot password” on email and financial accounts that use the phone number for recovery. In many cases the email account is the real prize: from there, every other account that resets through that inbox can be reached as well <a class="cite" href="#ref-7">[7]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Use a recovery method the carrier cannot hand over: an authenticator app, passkeys or hardware security keys, with backup codes stored somewhere offline <a class="cite" href="#ref-3">[3]</a> <a class="cite" href="#ref-10">[10]</a>.</div>
+    </div>
+  </div>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Three ways a phone number is taken, and the control that blunts each one</caption>
+      <thead><tr><th scope="col">Method</th><th scope="col">What the attacker needs</th><th scope="col">What reduces the risk</th></tr></thead>
+      <tbody>
+        <tr><td>Carrier account takeover</td><td>Personal details about the victim and a representative willing to reissue the SIM or port the number <a class="cite" href="#ref-6">[6]</a></td><td>Port-out PIN or number lock, a strong carrier-account password, and changes confirmed in an app or in a store <a class="cite" href="#ref-9">[9]</a></td></tr>
+        <tr><td>Signalling abuse (SS7, Diameter)</td><td>Access to international signalling, typically through a compromised or rogue operator <a class="cite" href="#ref-2">[2]</a></td><td>Carrier-side filtering; 5G’s tightened trust model; not treating SMS as a high-assurance factor <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-3">[3]</a></td></tr>
+        <tr><td>Account recovery abuse</td><td>A number that receives the password-reset code for an email or bank account <a class="cite" href="#ref-7">[7]</a></td><td>Passkeys or authenticator apps on every account that offers them, and recovery codes stored offline <a class="cite" href="#ref-10">[10]</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Every route ends at the same place: a service that decided a message to a phone number was proof of who the customer is.</p>
+
+  <p><b>Detect it early.</b> A phone that suddenly loses service, shows “SOS only”, or stops receiving calls while others can still reach the number may be a sign that the SIM has been reissued. NIST’s digital identity guidance classifies SMS and voice over the public telephone network as restricted authenticators precisely because of these interception and swapping risks, and expects stronger factors to be offered where the risk warrants it <a class="cite" href="#ref-3">[3]</a>. If service disappears for no good reason, contact the carrier from another phone and start changing passwords from a device that is not the affected phone.</p>
+</section>
+
+<section class="chapter" id="esim" aria-labelledby="h-esim">
+  <div class="ch-head"><span class="num">04</span><span>eSIM and the baseband</span></div>
+  <h2 id="h-esim">The plastic disappears. The trust moves, and so does the attack surface.</h2>
+
+  <p>An eSIM is not a smaller SIM card. It is a soldered secure element on the device’s mainboard, and the “SIM” becomes a software profile that is downloaded, installed and activated over the internet. GSMA specifications define the consumer remote provisioning process, including how the profile is delivered to the device and verified before it is enabled <a class="cite" href="#ref-4">[4]</a> <a class="cite" href="#ref-5">[5]</a>. The card can hold several profiles, and a traveller who once queued for a local SIM now scans a code.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What eSIM changes</span>
+      <h3>No tray, no plastic, fewer physical losses</h3>
+      <ul>
+        <li>No card to lose, steal or swap by hand; the secure element sits inside the device</li>
+        <li>Profiles are delivered and activated over a signed, operator-verified provisioning process <a class="cite" href="#ref-4">[4]</a></li>
+        <li>Moving to another carrier can be a download rather than a trip to a shop</li>
+        <li>Several profiles on one device separate work, home and travel numbers</li>
+      </ul>
+      <span class="eg">GSMA eSIM and remote SIM provisioning</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What eSIM does not change</span>
+      <h3>The number is still a credential the carrier can move</h3>
+      <ul>
+        <li>The network still authenticates with a key stored in a secure element and a challenge-response exchange <a class="cite" href="#ref-1">[1]</a></li>
+        <li>Porting and reissue still depend on the carrier verifying who is asking <a class="cite" href="#ref-6">[6]</a></li>
+        <li>SMS codes and recovery calls still arrive in the same message inbox</li>
+        <li>An eSIM transfer that is approved by a tricked support agent is still a SIM swap</li>
+      </ul>
+      <span class="eg">The last step of a swap is still a human decision</span>
+    </div>
+  </div>
+
+  <p><b>The baseband is the part the SIM does not protect.</b> A modern phone contains a baseband processor — often part of a combined radio chip — that runs a full cellular protocol stack in proprietary firmware. It listens to the radio before the operating system can inspect what arrived, which makes it a remote attack surface reachable through incoming messages, calls and network signalling. Google’s Project Zero has argued for years that basebands deserve the same security scrutiny as operating-system kernels and browsers, and its analyses of real-world attack chains have shown baseband exploits used to reach phones without any interaction from the owner <a class="cite" href="#ref-8">[8]</a>.</p>
+
+  <p>That is the hardware truth behind the phone number. The SIM keeps its key safe, the eSIM keeps the key in a soldered chip, and the baseband runs code that most owners can neither audit nor replace. Keeping the operating system and firmware current, buying devices that receive security updates for years, and treating the phone number as a low-assurance factor are the practical responses available to an individual <a class="cite" href="#ref-8">[8]</a>.</p>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Use the SIM for the network, not for your security. And lock the account behind the number.</h2>
+
+  <p>The goal is not to get rid of the phone number. It is to make sure that losing the number does not mean losing the accounts. That means choosing authenticators that are not delivered by SMS where a service offers them, and making the carrier’s account harder to take over as a second layer.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">First choice</span>
+      <h3>Passkeys and security keys</h3>
+      <p>Passkeys and FIDO2 hardware keys complete sign-in with a private key held on the device or key, bound to the site. There is no code to read aloud, no message to intercept, and nothing for a ported number to receive <a class="cite" href="#ref-10">[10]</a>.</p>
+      <span class="pill">Phishing-resistant</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Second choice</span>
+      <h3>Authenticator apps</h3>
+      <p>A time-based code generated in an app travels through the data connection, not the carrier’s SMS system. Keep backup codes somewhere offline, because moving phones is now the main way people lock themselves out.</p>
+      <span class="pill">No SMS involved</span>
+    </div>
+    <div class="card">
+      <span class="r">Last resort</span>
+      <h3>SMS codes</h3>
+      <p>Better than a password alone, and still one support call away from an attacker. Turn on an app or passkey wherever a service offers one, and remove the phone number as a recovery option where another recovery method exists <a class="cite" href="#ref-3">[3]</a>.</p>
+      <span class="pill">Keep, but do not rely on</span>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">If you think your number has been swapped</p>
+    <p><b>Act from a different phone.</b> Contact your carrier to regain control of the number and ask what happened. From a device that is not the compromised phone, change the password on your email account first, then on financial accounts, then revoke active sessions. Check for new rules, forwarding addresses and payment details that you did not add. Report the incident to the carrier and to law enforcement; in the United States, complaints go to the FBI’s Internet Crime Complaint Center at ic3.gov <a class="cite" href="#ref-7">[7]</a>.</p>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Move your email account off SMS first.</b>Email is the master key to everything else. Turn on an authenticator app, passkeys or security keys, and store the backup codes offline <a class="cite" href="#ref-10">[10]</a>.</li>
+    <li><b>Add passkeys or authenticator apps to banks and payment apps.</b>Use the app’s own confirmation for transactions where it is offered, and ask the bank to remove SMS as a password-reset method.</li>
+    <li><b>Set a port-out PIN or number lock with your carrier.</b>Ask for it by name, keep it somewhere other than the phone it protects, and update any weak password or missing MFA on the carrier account itself <a class="cite" href="#ref-9">[9]</a>.</li>
+    <li><b>Watch for unexplained loss of service.</b>A phone that stays on “SOS only”, or a number that stops receiving calls while others can still ring it, deserves a call to the carrier and a password change from another device.</li>
+    <li><b>Reduce how much of your life points to the number.</b>Remove the phone number from public profiles, use a number-based second factor only where nothing better exists, and be sceptical of unexpected calls that ask for codes or PINs <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><b>Keep the phone updated and buy for update support.</b>Baseband and operating-system updates close remotely reachable flaws; a device that no longer receives them is a device whose radio stack is frozen in time <a class="cite" href="#ref-8">[8]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">The SIM is excellent at its job. Make sure your accounts do not depend on it for theirs.</h2>
+
+  <p>The SIM card does exactly what it was designed to do. It keeps a secret key inside a tamper-resistant chip, answers the network’s challenge with a value derived from that key, and helps derive fresh session keys, so that a radio link can be encrypted and a subscriber can be recognised without a password crossing the air. The standards have strengthened that design over time, and 5G tightened how much a serving network is trusted.</p>
+
+  <p>None of that protects a person whose bank still believes a six-digit message is proof of identity. The phone number became a master key to email, money and social accounts because it was convenient, and the SIM swap exists because the carrier’s process for moving a number is staffed by people. eSIM removes the plastic and keeps the logic. The practical conclusion is modest and durable: use the card for the network, use passkeys, authenticator apps and hardware keys for your accounts, lock the carrier account, and watch the phone’s own signal for the day it stops belonging to you.</p>
+
+  <blockquote class="pullquote">“The SIM keeps its secret. <em>Your number was never the secret.</em>”<span>Why account security should not be routed through a carrier’s support desk</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Keep the card. Retire the SMS code. Lock the port.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Standards, consumer guidance and security research. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">3rd Generation Partnership Project, <i>TS 33.102 — 3G Security: Security architecture</i>.<span class="u"><a href="https://www.3gpp.org/DynaReport/33102.htm">3gpp.org/DynaReport/33102.htm</a></span></li>
+    <li id="ref-2">3rd Generation Partnership Project, <i>TS 33.501 — Security architecture and procedures for 5G System</i>.<span class="u"><a href="https://www.3gpp.org/DynaReport/33501.htm">3gpp.org/DynaReport/33501.htm</a></span></li>
+    <li id="ref-3">National Institute of Standards and Technology, <i>SP 800-63B — Digital Identity Guidelines: Authentication and Lifecycle Management</i>.<span class="u"><a href="https://pages.nist.gov/800-63-3/sp800-63b.html">pages.nist.gov/800-63-3/sp800-63b.html</a></span></li>
+    <li id="ref-4">GSMA, <i>eSIM — the global standard for SIM evolution</i>.<span class="u"><a href="https://www.gsma.com/esim/">gsma.com/esim</a></span></li>
+    <li id="ref-5">GSMA, <i>Remote SIM Provisioning (SGP.22) technical specification and eSIM resources</i>.<span class="u"><a href="https://www.gsma.com/esim/">gsma.com/esim</a></span></li>
+    <li id="ref-6">Federal Communications Commission, <i>Cell Phone Fraud</i> — consumer guide.<span class="u"><a href="https://www.fcc.gov/consumers/guides/cell-phone-fraud">fcc.gov/consumers/guides/cell-phone-fraud</a></span></li>
+    <li id="ref-7">Federal Bureau of Investigation, <i>Internet Crime Complaint Center (IC3)</i> — report phone-number and identity fraud.<span class="u"><a href="https://www.ic3.gov/">ic3.gov</a></span></li>
+    <li id="ref-8">Google Project Zero, <i>Project Zero blog — baseband and zero-click exploit research</i>.<span class="u"><a href="https://googleprojectzero.blogspot.com/">googleprojectzero.blogspot.com</a></span></li>
+    <li id="ref-9">Federal Communications Commission, <i>Porting: Keeping Your Phone Number When You Change Providers</i> — consumer guide.<span class="u"><a href="https://www.fcc.gov/consumers/guides/porting-keeping-your-phone-number-when-you-change-providers">fcc.gov/consumers/guides/porting-keeping-your-phone-number-when-you-change-providers</a></span></li>
+    <li id="ref-10">FIDO Alliance, <i>Passkeys</i> — how device-bound credentials replace shared secrets.<span class="u"><a href="https://fidoalliance.org/passkeys/">fidoalliance.org/passkeys</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>The chip that owns the line</b> — Research · Hardware series, Vol. 15</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“sim”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>The chip that owns the line — Vol. 15 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

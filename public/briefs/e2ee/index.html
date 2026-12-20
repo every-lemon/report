@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Only the two of you — End-to-end encrypted messaging | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on end-to-end encrypted messaging: how the Signal Protocol builds a private session, what the Double Ratchet achieves, how MLS handles groups, and what metadata, backups and verification still leave exposed.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 12 — Only the two of you</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 12 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Only the <em>two of you.</em></h1>
+  <p class="cover-lede">How end-to-end encrypted messaging keeps the server out of the conversation — <b>and what it still leaves visible.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="4008de34aeafc63c6e943af99a36a32127d00d3cfcc7c4b48b6547cb89dff133" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word e2ee"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“e2ee”), all 256 output bits, one bit per cell. Encrypting the content is the easy half; the hard half is everything around it.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">End-to-end encryption in one page</span></span></a>
+    <a href="#visible"><span class="n">02</span><span><span class="t">What the server can and cannot see</span><span class="d">Content, metadata, and the line between them</span></span></a>
+    <a href="#locks"><span class="n">03</span><span><span class="t">How a message gets locked, step by step</span><span class="d">Identity keys, X3DH and the Double Ratchet</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">Where the guarantees end</span><span class="d">Metadata, backups, multi-device sync and verification</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Choosing tools, verifying contacts and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Encrypt the content, then be honest about the envelope</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Specifications, protocol documents and platform guidance</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers end-to-end encryption as used in modern messaging — the Signal Protocol, its group successor MLS, and the design choices behind Apple’s iMessage and WhatsApp. Transport encryption such as TLS (Vol. 09) protects a message in transit; this brief is about protecting it from the service itself.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>End-to-end encryption (E2EE) means only the communicating devices can read a message; the server that relays it sees ciphertext. This brief explains what that promise does and does not cover, then opens the machinery behind it: how the Signal Protocol’s X3DH agreement starts a session with forward secrecy, how the Double Ratchet keeps past messages safe after a key compromise, and how the IETF’s Messaging Layer Security protocol brings similar guarantees to large groups. It then looks at the edges — who, when and how often still leak through metadata; how backups and multi-device sync create copies of keys; and how safety-number verification and post-quantum upgrades such as Apple’s PQ3 change the picture.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">The server moves the envelope. It cannot read the letter — but it can read the address.</h2>
+
+  <p class="drop">Every mainstream messenger today claims end-to-end encryption, and the phrase has become ambiguous through overuse. In this brief it means one precise thing: messages are encrypted on the sender’s device with keys only the recipient’s device holds, so the operator of the service — however honest — cannot read them, and cannot be compelled to hand over plaintext it never had.</p>
+
+  <p>That property is delivered by a small family of protocols. The Signal Protocol, published as open specifications and used in Signal <a class="cite" href="#ref-4">[4]</a>, WhatsApp <a class="cite" href="#ref-7">[7]</a> and (in adapted form) elsewhere, established the template: a key agreement called X3DH to start a conversation, and a <b>Double Ratchet</b> to keep it fresh. The IETF’s <b>MLS</b> (RFC 9420) extends the same goals to large, long-lived groups <a class="cite" href="#ref-1">[1]</a>. Understanding them is mostly about understanding the edges.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">0</span><p class="l">message contents the relay server can read when end-to-end encryption is working as designed</p></div>
+    <div class="stat"><span class="v">3<small>–4</small></span><p class="l">Diffie-Hellman exchanges combined by X3DH to establish a shared secret from published keys <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">2</span><p class="l">guarantees the Double Ratchet adds on top of encryption: forward secrecy, and recovery after a compromise <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">2023</span><p class="l">the year the IETF published MLS as RFC 9420, giving groups their own end-to-end protocol <a class="cite" href="#ref-1">[1]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>End-to-end encryption protects content, not relationships.</b>The service still knows who you talk to, when, and how often, unless you hide that too. “Encrypted” does not mean “invisible”.</span></li>
+    <li><span><b>The ratchet is what makes it more than a locked box.</b>A fresh key for every message, and a new Diffie-Hellman exchange whenever the conversation turns, means a stolen key opens one message — not the archive.</span></li>
+    <li><span><b>Backups and verification decide how much the guarantees are worth to you.</b>A cloud backup with the keys attached is a copy of the conversation the server can read. Comparing safety numbers is how you rule out a machine in the middle.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="visible" aria-labelledby="h-visible">
+  <div class="ch-head"><span class="num">02</span><span>What the server can and cannot see</span></div>
+  <h2 id="h-visible">An end-to-end encrypted message is a sealed envelope with the address written outside.</h2>
+
+  <p>It helps to separate two layers. The <b>content</b> is what you type: text, photos, voice notes, files. The <b>metadata</b> is everything a postal worker would see on the envelope: who sent it, who received it, the time, the size, how often you correspond, which device was used, and the IP addresses involved. End-to-end encryption is designed to hide the first and, by itself, does nothing for the second.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">Hidden from the service</span>
+      <h3>What you say</h3>
+      <ul>
+        <li>Message text, photos, voice notes and attachments</li>
+        <li>Group names and membership changes, once the group protocol is in use</li>
+        <li>Call media, when calls are end-to-end encrypted</li>
+        <li>The plaintext needed to comply with a content request</li>
+      </ul>
+      <span class="eg">The relay stores ciphertext it has no key for</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">Visible to the service or network</span>
+      <h3>Who, when and how much</h3>
+      <ul>
+        <li>Sender and recipient account identifiers</li>
+        <li>Timestamps, message sizes and traffic patterns</li>
+        <li>IP addresses and device information</li>
+        <li>Contact lists, group membership and profile data — as designed by each app</li>
+      </ul>
+      <span class="eg">Metadata is often enough to draw a social graph</span>
+    </div>
+  </div>
+
+  <p>This distinction explains why “we cannot read your messages” and “we do not know who you talk to” are different claims. Signal, for example, publishes minimal metadata precisely because it can — using techniques such as sealed sender to hide who is sending from the relay — while other services choose to retain more. When evaluating a messenger, ask both questions: what can the operator read, and what can it learn?</p>
+
+  <div class="callout">
+    <p class="k">The key idea: transport versus end-to-end</p>
+    <p>TLS encrypts the hop between your device and the server. End-to-end encryption encrypts between your device and your correspondent’s device, across every hop. A service that terminates TLS and then forwards plaintext to another user has transport security only. The same words appear in marketing for both arrangements, so the only reliable test is the protocol design and its published specifications.</p>
+  </div>
+</section>
+
+<section class="chapter" id="locks" aria-labelledby="h-locks">
+  <div class="ch-head"><span class="num">03</span><span>How a message gets locked, step by step</span></div>
+  <h2 id="h-locks">Agree once from public keys, then change the lock after every message.</h2>
+
+  <p>The Signal Protocol splits the problem in two: getting a shared secret when one party is offline (X3DH), and using it to produce a fresh key for every message thereafter (the Double Ratchet). Both are published as specifications <a class="cite" href="#ref-2">[2]</a> <a class="cite" href="#ref-3">[3]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Everyone publishes a few public keys</h3>
+        <p>A device uploads an identity key, a signed pre-key and a batch of one-time pre-keys to the server. The server holds them like a rack of padlocks: it can hand them out, but it never sees a private key <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">identity key</span><span class="chip">signed pre-key</span><span class="chip">one-time pre-keys</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>X3DH mixes three or four Diffie-Hellman results</h3>
+        <p>The initiator combines its identity and ephemeral keys with the recipient’s keys. The recipient can replay the same computation later. Both derive the same secret, and the server learns nothing <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">X3DH</span><span class="chip">shared secret</span><span class="chip">asynchronous</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The Double Ratchet derives a key per message</h3>
+        <p>A symmetric chain ratchets a new message key from the previous one, so old keys are deleted and cannot be recomputed. A second, Diffie-Hellman ratchet steps forward whenever the other side sends back, mixing in fresh randomness <a class="cite" href="#ref-2">[2]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">symmetric ratchet</span><span class="chip">DH ratchet</span><span class="chip">one key per message</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Out-of-order messages are handled, then forgotten</h3>
+        <p>Messages that arrive late use stored skipped keys, which are deleted once used or expired. The AEAD construction provides confidentiality and integrity together, with associated data binding the sender’s identity to the ciphertext.</p>
+      </div>
+      <div class="chips"><span class="chip">skipped keys</span><span class="chip">AEAD</span><span class="chip">associated data</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Groups: from pairwise fan-out to MLS</h3>
+        <p>Small groups can be served by sending each message encrypted to every member. MLS instead maintains a ratchet tree of group keys, so adding or removing a member costs a logarithmic number of updates and every member shares one group secret <a class="cite" href="#ref-1">[1]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">pairwise fan-out</span><span class="chip">MLS ratchet tree</span><span class="chip">group key agreement</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>Where the guarantees end</span></div>
+  <h2 id="h-limits">The ciphertext is safe. The plaintext lives somewhere, on a device you have to protect.</h2>
+
+  <p>End-to-end encryption moves the trust boundary to the endpoints. Whatever happens on those endpoints — backups, linked devices, a compromised phone, a verified contact who is not who you think — sits outside what the protocol can promise.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 2</b> — Common gaps and what they mean in practice</caption>
+      <thead><tr><th scope="col">Gap</th><th scope="col">What leaks or weakens</th><th scope="col">Mitigation</th></tr></thead>
+      <tbody>
+        <tr><td>Metadata</td><td>Who talks to whom, when, how often; IP addresses of devices</td><td>Choose services designed to collect little; sealed sender; Tor or VPN at the network layer</td></tr>
+        <tr><td>Cloud backups</td><td>A backup that includes message keys lets the provider restore plaintext</td><td>Prefer local or end-to-end encrypted backups with a key only you hold</td></tr>
+        <tr><td>Linked devices</td><td>Every linked device receives the plaintext and keys; one weak device exposes the chat</td><td>Keep device list short, remove old links, keep devices updated and locked</td></tr>
+        <tr><td>Contact verification</td><td>An active man-in-the-middle could substitute keys during the initial exchange</td><td>Compare safety numbers or scan QR codes in person for sensitive contacts</td></tr>
+        <tr><td>Server-side features</td><td>Link previews, cloud stickers, spam scanning and chatbots may process content outside the protocol</td><td>Know which features upload content; disable previews if it matters</td></tr>
+        <tr><td>Compromised endpoint</td><td>Malware on either phone reads messages as they are typed or displayed</td><td>Device updates, screen lock, app permissions — the usual endpoint hygiene</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 2</b> — None of these rows is a flaw in the ratchet. They are the places where the plaintext exists outside it.</p>
+
+  <p>Two developments are worth knowing. Apple’s <b>PQ3</b> for iMessage, announced in 2024, adds post-quantum key establishment (using ML-KEM) and periodic post-quantum rekeying to the existing ratchet, aiming to protect recorded traffic from a future quantum computer <a class="cite" href="#ref-5">[5]</a>; Apple’s platform security guide documents the surrounding iMessage design <a class="cite" href="#ref-6">[6]</a>. And <b>MLS</b> is being adopted by messaging products that need secure groups at scale, with the protocol standardised by the IETF <a class="cite" href="#ref-8">[8]</a> rather than owned by one vendor <a class="cite" href="#ref-1">[1]</a>.</p>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Pick a messenger that publishes its protocol, verify the people who matter, and protect the device that holds the plaintext.</h2>
+
+  <p>For an individual, “doing it right” is less about cryptography and more about choices. For a developer building on these ideas, it is about not inventing a protocol when a specified one exists.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">For everyone</span>
+      <h3>Choose the protocol, not the slogan</h3>
+      <p>Prefer messengers whose encryption is documented in public specifications and independently reviewed, and whose defaults enable it for every chat — Signal’s protocol and MLS are the reference points <a class="cite" href="#ref-10">[10]</a>.</p>
+      <span class="pill">Published specs</span>
+    </div>
+    <div class="card mid">
+      <span class="r">For sensitive contacts</span>
+      <h3>Verify out of band</h3>
+      <p>Compare safety numbers or scan the QR code while you are in the same room. Once verified, the app warns you if the key changes — which is what turns a warning into a signal.</p>
+      <span class="pill">Safety numbers</span>
+    </div>
+    <div class="card">
+      <span class="r">For developers</span>
+      <h3>Do not roll your own ratchet</h3>
+      <p>Use an established library implementing the Signal Protocol or MLS. If you need something custom, have it designed and reviewed by cryptographers; a home-made E2EE scheme is almost always weaker than TLS alone.</p>
+      <span class="pill">Use libraries</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A seven-point checklist</h3>
+  <ol class="check">
+    <li><b>Turn on disappearing messages for chats that do not need a history.</b>Shorter retention shrinks what a later device compromise exposes.</li>
+    <li><b>Check what your backups contain.</b>A cloud backup that includes message keys is a readable copy for whoever runs the backup; use local or end-to-end encrypted backups where available.</li>
+    <li><b>Verify safety numbers for people who matter.</b>It takes a minute and rules out a substituted key during the initial exchange.</li>
+    <li><b>Keep the linked-device list short.</b>Revoke devices you no longer use; each one is a full copy of your conversation keys.</li>
+    <li><b>Keep the operating system and the app updated.</b>Most real-world message theft targets the endpoint, not the cipher <a class="cite" href="#ref-9">[9]</a>.</li>
+    <li><b>Be wary of features that need the server to read content.</b>Link previews, cloud-based chat features and third-party integrations can cross outside the encrypted boundary.</li>
+    <li><b>Remember the envelope.</b>If who you talk to is itself sensitive, you need a service with minimal metadata collection and, on hostile networks, additional protections <a class="cite" href="#ref-4">[4]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">End-to-end encryption is a real achievement with a specific shape. Use it for what it does.</h2>
+
+  <p>Modern messaging encryption is one of the few privacy technologies that went from research papers to billions of devices. X3DH and the Double Ratchet turned forward secrecy and post-compromise recovery from ideals into defaults, and MLS is doing the same for groups. The cryptography here is not the weak part.</p>
+
+  <p>The weak parts are familiar: endpoints that can be compromised, backups that quietly keep keys, metadata that maps relationships, and users who do not know which claims are being made. A good messenger is one that is honest about all four. A good user picks such a messenger, verifies the contacts who need it, locks the phone in their hand, and does not confuse a sealed letter with an invisible one.</p>
+
+  <blockquote class="pullquote">“The message is only for the two of you. <em>The fact that you wrote is not.</em>”<span>What end-to-end encryption hides — and what it cannot</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Use verified endpoints, minimal-metadata services, and keep the plaintext safe where it lives.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications and platform documentation. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">Barnes, R., Beurdouche, B., Robert, R., Millard, J., White, E., Rescorla, E., <i>RFC 9420 — The Messaging Layer Security (MLS) Protocol</i> (IETF, July 2023).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9420">rfc-editor.org/rfc/rfc9420</a></span></li>
+    <li id="ref-2">Signal, <i>The Double Ratchet Algorithm</i> (Signal specification).<span class="u"><a href="https://signal.org/docs/specifications/doubleratchet/">signal.org/docs/specifications/doubleratchet</a></span></li>
+    <li id="ref-3">Signal, <i>The X3DH Key Agreement Protocol</i> (Signal specification).<span class="u"><a href="https://signal.org/docs/specifications/x3dh/">signal.org/docs/specifications/x3dh</a></span></li>
+    <li id="ref-4">Signal, <i>Technical information — protocol specifications and design documents</i>.<span class="u"><a href="https://signal.org/docs/">signal.org/docs</a></span></li>
+    <li id="ref-5">Apple Security Engineering, <i>iMessage with PQ3: The new state of the art in quantum-secure messaging at scale</i> (February 2024).<span class="u"><a href="https://security.apple.com/blog/imessage-pq3/">security.apple.com/blog/imessage-pq3</a></span></li>
+    <li id="ref-6">Apple, <i>iMessage security — Apple Platform Security Guide</i>.<span class="u"><a href="https://support.apple.com/guide/security/imessage-security-sec1f49f0d3b/web">support.apple.com/guide/security — iMessage security</a></span></li>
+    <li id="ref-7">WhatsApp, <i>WhatsApp Encryption Overview</i> (white paper).<span class="u"><a href="https://www.whatsapp.com/security">whatsapp.com/security</a></span></li>
+    <li id="ref-8">Barnes, R., Millard, J., <i>RFC 9420 §1–2</i> — overview and architecture of MLS groups, as above. See also IETF MLS Working Group, <i>Messaging Layer Security</i>.<span class="u"><a href="https://datatracker.ietf.org/wg/mls/about/">datatracker.ietf.org/wg/mls</a></span></li>
+    <li id="ref-9">Google, <i>Android Security — Encryption and authentication</i>; Android Developers, <i>Application security</i>.<span class="u"><a href="https://developer.android.com/privacy-and-security">developer.android.com/privacy-and-security</a></span></li>
+    <li id="ref-10">Electronic Frontier Foundation, <i>Surveillance Self-Defense — How to: Use Signal</i> and related messaging guides.<span class="u"><a href="https://ssd.eff.org/module/how-to-use-signal">ssd.eff.org/module/how-to-use-signal</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Only the two of you</b> — Research · Internet safety series, Vol. 12</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“e2ee”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Only the two of you — Vol. 12 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

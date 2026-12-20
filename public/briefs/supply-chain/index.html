@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Trust, assembled — Software supply chain security | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on software supply chain security: how dependencies and build systems become attack paths, what incident history shows, and how lockfiles, provenance, SLSA, Sigstore and SBOMs rebuild evidence of trust.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 11 — Trust, assembled</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 11 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Trust, <em>assembled.</em></h1>
+  <p class="cover-lede">Your software is mostly other people’s code. <b>Here is how that trust chain breaks — and how to rebuild evidence for it.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="3f412634a4ea9da04b558d0e32b0062a692e41a1c1d10f0c5c707f14440392ce" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the words supply chain"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“supply-chain”), all 256 output bits, one bit per cell. Software is assembled from parts; its integrity can only be as strong as the least-checked part.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The trust chain in one page</span></span></a>
+    <a href="#parts"><span class="n">02</span><span><span class="t">Your code is mostly other people’s code</span><span class="d">Dependencies, transitive packages and install-time scripts</span></span></a>
+    <a href="#breaks"><span class="n">03</span><span><span class="t">How the trust chain breaks</span><span class="d">Three incidents, one pattern: identity and build systems</span></span></a>
+    <a href="#evidence"><span class="n">04</span><span><span class="t">Building evidence instead of hope</span><span class="d">Lockfiles, provenance, SLSA, Sigstore and SBOMs</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">A checklist for consumers and maintainers</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Verify what you ship, not just what you write</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">Frameworks, standards and incident records</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief is about the software supply chain for application developers: open-source dependencies, package managers, build pipelines and distribution. It covers the main frameworks — SSDF, SLSA, Sigstore, SBOM formats — without turning into a procurement guide.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>A modern application is assembled from hundreds of open-source components its authors have never read, fetched automatically at build time. Attackers have noticed: instead of breaking in through a firewall, they take over a maintainer account, poison a release, or compromise a build server so the official binary carries their code. This brief explains where trust enters the pipeline, reviews three instructive incidents — event-stream, SolarWinds Orion and the xz-utils backdoor — and sets out the defences that produce evidence rather than assurances: lockfiles, minimized dependencies, build provenance and SLSA levels, Sigstore signing with a transparency log, software bills of materials, and the NIST Secure Software Development Framework.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">You did not write most of your software. You inherited it.</h2>
+
+  <p class="drop">Ask a small team how many lines of code they wrote, and the answer is modest: a few thousand for the service, a few hundred for the scripts. Ask how much code runs when that service starts, and the answer can be hundreds of packages, each with its own maintainers, its own dependencies and its own release process. All of it arrived through a package manager with a single “install” command <a class="cite" href="#ref-7">[7]</a>.</p>
+
+  <p>That inheritance is what productive software engineering looks like; nobody should reimplement an HTTP client. But it means the integrity of what you ship depends on people who have never heard of you. Supply chain security is the discipline of making that dependency visible and checkable: what went in, who built it, from which source, and whether anyone tampered with it on the way.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">18,000</span><p class="l">organisations, by SolarWinds’ own count, installed the compromised Orion update in 2020 <a class="cite" href="#ref-8">[8]</a></p></div>
+    <div class="stat"><span class="v">5.6.0</span><p class="l">the xz-utils release that carried a backdoor in 2024, caught before it reached stable distributions <a class="cite" href="#ref-9">[9]</a></p></div>
+    <div class="stat"><span class="v">L0<small>–L3</small></span><p class="l">the four build levels in SLSA v1.0, from no provenance to a hardened, reviewed build platform <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">2021</span><p class="l">US Executive Order 14028, which pushed SBOMs and secure development attestations into federal procurement <a class="cite" href="#ref-4">[4]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>The build system is the softest target.</b>Attackers increasingly skip the source code and compromise how it is built or packaged. Provenance — signed, verifiable evidence of where an artefact came from — is the answer, not just reading diffs.</span></li>
+    <li><span><b>Reduce what you trust before you measure it.</b>Fewer dependencies, pinned lockfiles, review before upgrade and disabled install scripts shrink the surface more than any dashboard. Tooling cannot fix a tree nobody has looked at.</span></li>
+    <li><span><b>SBOMs and frameworks are paperwork until wired into a pipeline.</b>SPDX, CycloneDX, SLSA and the NIST SSDF are useful only as automated gates: generate them on every build, fail on drift, and keep the evidence with the release.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="parts" aria-labelledby="h-parts">
+  <div class="ch-head"><span class="num">02</span><span>Your code is mostly other people’s code</span></div>
+  <h2 id="h-parts">One line in a manifest pulls in a tree that nobody on the team has read.</h2>
+
+  <p>When a developer adds a dependency, the package manager resolves a tree: the package they asked for, plus everything it depends on, recursively. These are <b>transitive dependencies</b>, and they are usually far more numerous than the direct ones. Each is code that will run in production, with the same privileges as the application.</p>
+
+  <p>The package manager does more than download files. On many ecosystems, installing a package executes code from it — lifecycle scripts such as <code>postinstall</code> in npm, or a build step for a source distribution — before any test or review happens <a class="cite" href="#ref-7">[7]</a>. A new version published by a compromised maintainer account therefore runs on every developer machine and CI runner that installs it, without a single line reviewed.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Where the supply chain can be attacked, and the control that addresses it</caption>
+      <thead><tr><th scope="col">Stage</th><th scope="col">What can go wrong</th><th scope="col">Control</th></tr></thead>
+      <tbody>
+        <tr><td>Source and maintainers</td><td>Stolen publish token, malicious release by a trusted account, a long-con contributor</td><td>Multi-factor publishing, protected release workflows, code review</td></tr>
+        <tr><td>Dependency selection</td><td>Typosquatted names, abandoned packages, unnecessary transitive bloat</td><td>Fewer dependencies, allowlists, dependency review and Scorecard checks</td></tr>
+        <tr><td>Dependency resolution</td><td>A range like <code>^1.2.0</code> silently pulls a newer malicious release</td><td>Lockfiles with integrity hashes and <code>npm ci</code>-style reproducible installs <a class="cite" href="#ref-7">[7]</a></td></tr>
+        <tr><td>Build and release</td><td>Compromised build server or CI runner alters the artefact after tests pass</td><td>Isolated, ephemeral builders with signed provenance at SLSA L2/L3 <a class="cite" href="#ref-2">[2]</a></td></tr>
+        <tr><td>Distribution</td><td>Artefact swapped in transit or on a mirror; no way to check origin</td><td>Signature verification tied to an identity and logged publicly (Sigstore) <a class="cite" href="#ref-3">[3]</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — Every row is a place where “it came from where we expected” needs to be checked, not assumed.</p>
+</section>
+
+<section class="chapter" id="breaks" aria-labelledby="h-breaks">
+  <div class="ch-head"><span class="num">03</span><span>How the trust chain breaks</span></div>
+  <h2 id="h-breaks">The pattern is not clever exploits. It is patience, identity and the build pipeline.</h2>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2018</span><h3>event-stream and the helper nobody checked</h3></div>
+      <p>A popular npm package was handed to a new maintainer, who added a small dependency called <code>flatmap-stream</code>. That dependency carried obfuscated code aimed at one wallet application. It was removed from npm after being reported, and the incident became the textbook example of trust transferred through a transitive dependency that no consumer had reason to inspect.</p>
+      <div class="lesson"><b>Lesson</b>A dependency is only as trustworthy as its least-examined part, and maintainership changes are part of the attack surface.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2020</span><h3>SolarWinds Orion: the build server did it</h3></div>
+      <p>Attackers compromised the build environment for SolarWinds’ Orion network-management platform and inserted a backdoor into a routine update. Because the update was signed by SolarWinds and distributed through the normal channel, customers installed it as a trusted patch; roughly 18,000 organisations did so, and a much smaller number were reportedly targeted further <a class="cite" href="#ref-8">[8]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Signing alone proves who signed, not that the builder was clean. Verify how the artefact was produced.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2024</span><h3>xz-utils: patience in a compression library</h3></div>
+      <p>For roughly two years a persona calling itself Jia Tan made helpful contributions to the xz-utils project, became a trusted co-maintainer, and slipped a backdoor into release tarballs. The malicious code was designed to intercept authentication in OpenSSH on systems that linked the affected library through systemd. A Microsoft engineer noticed the anomalous login behaviour in early 2024, and the affected 5.6.0 and 5.6.1 releases were reverted before most stable distributions shipped them <a class="cite" href="#ref-9">[9]</a>.</p>
+      <div class="lesson"><b>Lesson</b>Source code and release tarballs can disagree. Build from reviewed sources, or verify provenance, rather than trusting whichever artefact the maintainer uploaded.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="evidence" aria-labelledby="h-evidence">
+  <div class="ch-head"><span class="num">04</span><span>Building evidence instead of hope</span></div>
+  <h2 id="h-evidence">If you cannot say who built this artefact and from what, it is not verified — it is merely downloaded.</h2>
+
+  <p>The response from the industry has been to shift from trust based on reputation to trust based on <b>verifiable evidence</b>. None of these tools is magic; each answers a narrow question with something a machine can check.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Pin what goes in: lockfiles and hashes</h3>
+        <p>A lockfile records the exact version and integrity hash of every package in the resolved tree. Clean installs that follow the lockfile (for example <code>npm ci</code>) refuse to drift; a differing hash fails the install <a class="cite" href="#ref-7">[7]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">lockfile</span><span class="chip">integrity hash</span><span class="chip">reproducible install</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>Describe what is inside: an SBOM</h3>
+        <p>A software bill of materials lists every component, version and dependency relationship in an artefact. SPDX and CycloneDX are the two formats with the widest adoption, and both are designed to be produced automatically by the build <a class="cite" href="#ref-5">[5]</a> <a class="cite" href="#ref-10">[10]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">SPDX</span><span class="chip">CycloneDX</span><span class="chip">component inventory</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>Record how it was built: provenance and SLSA</h3>
+        <p>Build provenance is a signed statement that a particular output artefact was produced by a particular builder, from a particular source, using a particular invocation. SLSA defines levels from L1 (documented) up to L3 (hardened, isolated build platform with unforgeable provenance) <a class="cite" href="#ref-2">[2]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">provenance</span><span class="chip">in-toto attestation</span><span class="chip">SLSA L2–L3</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Sign and publish the evidence: Sigstore</h3>
+        <p>Sigstore lets a build sign artefacts and attestations using a short-lived certificate tied to an identity such as a CI workflow, and records each signing event in the public transparency log Rekor so it can be audited <a class="cite" href="#ref-3">[3]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">Sigstore / cosign</span><span class="chip">Rekor log</span><span class="chip">identity-bound signature</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Verify on the way in</h3>
+        <p>Consumers check the signature and provenance against policy before deploying. NIST’s Secure Software Development Framework gives organisations the surrounding process: prepare, protect, produce and respond <a class="cite" href="#ref-1">[1]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">policy check</span><span class="chip">admission gate</span><span class="chip">NIST SSDF</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The key idea: attestation</p>
+    <p>An <b>attestation</b> is a signed statement about an artefact: “this container image was built from commit <code>abc123</code> by GitHub Actions workflow <code>release.yml</code> on this date.” The in-toto format supplies the envelope, Sigstore supplies the signing identity, and SLSA describes which statements a given build level requires <a class="cite" href="#ref-2">[2]</a>. Verification then becomes a policy question — do I accept this builder and this source repository for this artefact? — rather than a judgment about the maintainer’s reputation.</p>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Reduce what you trust, pin what you keep, and verify the build you did not watch.</h2>
+
+  <p>For most teams the highest returns come from the boring end: fewer dependencies, reproducible installs and a build that cannot be quietly modified. The signing infrastructure matters, but it sits on top of those foundations. The checklist below is written for two audiences — teams consuming open source, and maintainers publishing it.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">For consumers</span>
+      <h3>Keep the tree small and pinned</h3>
+      <p>Review new direct dependencies before adding them, commit lockfiles, install from the lockfile in CI, and prefer packages that are actively maintained and can be run without install scripts.</p>
+      <span class="pill">Fewer, pinned</span>
+    </div>
+    <div class="card mid">
+      <span class="r">For builders</span>
+      <h3>Make provenance automatic</h3>
+      <p>Build releases in CI from tagged sources, not from a laptop, and publish provenance with the artefact. Adopting SLSA Build L2 — hosted, signed provenance — is now practical on the main CI platforms <a class="cite" href="#ref-2">[2]</a>.</p>
+      <span class="pill">Hosted builds</span>
+    </div>
+    <div class="card">
+      <span class="r">For maintainers</span>
+      <h3>Protect the account and the release</h3>
+      <p>Use multi-factor authentication, scoped automation tokens and protected release pipelines. Publish the SBOM alongside release artefacts, and consider OpenSSF Scorecard to surface hygiene gaps <a class="cite" href="#ref-6">[6]</a>.</p>
+      <span class="pill">Least privilege</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">An eight-point checklist</h3>
+  <ol class="check">
+    <li><b>Commit the lockfile and install from it in CI.</b>Floating version ranges are convenient on a laptop and a liability in a pipeline; clean installs must fail if the resolved tree differs.</li>
+    <li><b>Review dependency changes in pull requests.</b>An automated diff of manifests and lockfiles turns “a new package arrived” into a reviewable event.</li>
+    <li><b>Disable or review install scripts where feasible.</b>Lifecycle scripts are code execution at install time; if a dependency needs one, know why.</li>
+    <li><b>Generate an SBOM on every build and store it with the release.</b>SPDX or CycloneDX generated automatically answers “are we affected?” in minutes instead of days <a class="cite" href="#ref-5">[5]</a>.</li>
+    <li><b>Build releases in a hosted, isolated CI environment from version-controlled sources.</b>Do not publish artefacts assembled on a workstation or from downloaded tarballs alone.</li>
+    <li><b>Produce signed provenance and verify it before deployment.</b>Check the builder identity and source repository against a policy you wrote down <a class="cite" href="#ref-2">[2]</a>.</li>
+    <li><b>Sign artefacts and record the signing publicly.</b>Use short-lived, identity-bound certificates with a transparency log so a signature cannot be quietly reused or hidden <a class="cite" href="#ref-3">[3]</a>.</li>
+    <li><b>Track dependencies for abandonment and known vulnerabilities, and plan removals.</b>An unmaintained package is a future incident; the SSDF treats response and continuous improvement as part of the lifecycle <a class="cite" href="#ref-1">[1]</a>.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">Software is a chain of custody. The job is to make every hand-off checkable.</h2>
+
+  <p>Modern software cannot be built alone, and it should not be. But the incidents in this brief share a lesson that outlives any individual tool: attackers go where nobody is looking — a transitive dependency, a release tarball, a build server. Reading more diffs will not scale to that. Evidence will.</p>
+
+  <p>The practical path is incremental. Pin what you install. Generate a bill of materials. Move releases to a hosted build that signs what it produced. Then use that evidence at the gate, so that a package or container without a trustworthy origin simply does not deploy. Each step is small; together they turn the supply chain from a collection of promises into a record a machine can verify.</p>
+
+  <blockquote class="pullquote">“Trust is not a download. <em>It is provenance you can check.</em>”<span>Why supply chain security is about evidence, not reputation</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Fewer dependencies. Locked versions. Signed builds. Verify before you run.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Frameworks, specifications and incident records. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">NIST, <i>SP 800-218 — Secure Software Development Framework (SSDF) Version 1.1: Recommendations for Mitigating the Risk of Software Vulnerabilities</i> (February 2022).<span class="u"><a href="https://csrc.nist.gov/pubs/sp/800/218/final">csrc.nist.gov/pubs/sp/800/218/final</a></span></li>
+    <li id="ref-2">Open Source Security Foundation, <i>SLSA — Supply-chain Levels for Software Artifacts, v1.0 specification</i> (2023).<span class="u"><a href="https://slsa.dev/spec/v1.0/">slsa.dev/spec/v1.0</a></span></li>
+    <li id="ref-3">Sigstore project, <i>Sigstore documentation — cosign, Fulcio and Rekor</i>.<span class="u"><a href="https://docs.sigstore.dev/">docs.sigstore.dev</a></span></li>
+    <li id="ref-4">The White House, <i>Executive Order 14028 — Improving the Nation’s Cybersecurity</i> (12 May 2021).<span class="u"><a href="https://www.federalregister.gov/documents/2021/05/17/2021-10460/improving-the-nations-cybersecurity">federalregister.gov — EO 14028</a></span></li>
+    <li id="ref-5">CISA, <i>Software Bill of Materials (SBOM)</i> — resources and formats (SPDX, CycloneDX).<span class="u"><a href="https://www.cisa.gov/sbom">cisa.gov/sbom</a></span></li>
+    <li id="ref-6">OpenSSF, <i>Scorecard — security health metrics for open source projects</i>.<span class="u"><a href="https://github.com/ossf/scorecard">github.com/ossf/scorecard</a></span></li>
+    <li id="ref-7">npm, <i>npm Docs — package.json scripts, npm ci, and package-lock.json</i>.<span class="u"><a href="https://docs.npmjs.com/">docs.npmjs.com</a></span></li>
+    <li id="ref-8">CISA, <i>Alert AA20-352A — Advanced Persistent Threat Compromise of Government Agencies, Critical Infrastructure, and Private Sector Organizations</i> (17 December 2020).<span class="u"><a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa20-352a">cisa.gov — AA20-352A</a></span></li>
+    <li id="ref-9">NIST National Vulnerability Database, <i>CVE-2024-3094 — xz-utils backdoor in liblzma 5.6.0 and 5.6.1</i> (2024).<span class="u"><a href="https://nvd.nist.gov/vuln/detail/CVE-2024-3094">nvd.nist.gov/vuln/detail/CVE-2024-3094</a></span></li>
+    <li id="ref-10">SPDX project (Linux Foundation) and CycloneDX (OWASP Foundation), <i>SPDX specification</i> and <i>CycloneDX specification</i>.<span class="u"><a href="https://spdx.dev/">spdx.dev</a> · <a href="https://cyclonedx.org/">cyclonedx.org</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Trust, assembled</b> — Research · Internet safety series, Vol. 11</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“supply-chain”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Trust, assembled — Vol. 11 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

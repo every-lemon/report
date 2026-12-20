@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Search — Research</title>
+<link rel="icon" type="image/svg+xml" href="../assets/research-logo.svg">
+<meta name="description" content="Search every brief in the Research library by title, topic, tag or series.">
+<link rel="stylesheet" href="../assets/fonts.css">
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme.js"></script>
+</head>
+<body id="top">
+<a class="skip" href="#sq">Skip to search</a>
+
+<header class="topbar">
+  <a class="brand" href="../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span>Research</span><span class="sub">Library</span>
+  </a>
+  <nav class="topnav" aria-label="Main">
+    <a class="nav-link" href="../">Home</a>
+    <a class="nav-link" href="../briefs/">Briefs</a>
+    <a class="nav-link" href="../join/#request">Suggest a topic</a>
+    <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark appearance" title="Dark appearance">
+      <svg class="ti ti-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.4 5.4l1.5 1.5M17.1 17.1l1.5 1.5M18.6 5.4l-1.5 1.5M6.9 17.1l-1.5 1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <svg class="ti ti-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 0 1 10.8 10.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+    </button>
+    <a class="nav-cta" href="../join/#newsletter">Join newsletter</a>
+  </nav>
+</header>
+
+<main>
+<section class="s-page" aria-labelledby="s-title">
+  <div class="s-head">
+    <p class="eyebrow">Search</p>
+    <h1 id="s-title">Find a brief<span class="dot">.</span></h1>
+    <p>Search across titles, topics, tags and series. Press <kbd>/</kbd> to jump to the field.</p>
+  </div>
+
+  <div class="s-box" role="search">
+    <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.5"/><path d="m10.7 10.7 3.4 3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+    <label class="sr" for="sq">Search briefs</label>
+    <input id="sq" type="search" placeholder="Try “TLS”, “passkeys”, “backups”, “SIM”…" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" enterkeyhint="search">
+    <button class="s-clear" id="s-clear" type="button" hidden>Clear</button>
+  </div>
+
+  <div class="s-bar">
+    <ul class="s-chips" id="s-chips" aria-label="Suggested searches"></ul>
+    <p class="s-meta" id="s-meta" role="status" aria-live="polite"></p>
+  </div>
+
+  <ol class="s-results" id="s-results" aria-label="Search results"></ol>
+
+  <div class="s-none" id="s-none" hidden>
+    <h2 id="s-none-title">No matches.</h2>
+    <p id="s-none-text">Try a shorter word, a different spelling, or one of the topics above.</p>
+  </div>
+
+  <noscript>
+    <p class="count-line">Search needs JavaScript. You can browse the <a href="../briefs/">full list of briefs</a> instead.</p>
+  </noscript>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div class="site-foot-in">
+    <div>
+      <div class="foot-brand"><span class="fb-mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span>Research</div>
+      <div class="foot-notes">
+        <span>Unofficial — an independent project, not affiliated with any company or standards body.</span>
+        <span>Made with freecode</span>
+      </div>
+    </div>
+    <div>
+      <a href="../">Home</a><a href="../briefs/">Briefs</a><a href="../join/#request">Suggest a topic</a><a href="#top">Back to top</a>
+      <div class="foot-notes" style="text-align:right">© 2026 Research · December 2026</div>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/library-data.js"></script>
+<script src="../assets/search.js"></script>
+</body>
+</html>

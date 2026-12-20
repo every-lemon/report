@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Signed routes — RPKI and BGP route security | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on RPKI: how resource certificates turn address ownership into a verifiable claim, how routers validate a route’s origin, and what routing security still leaves open.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 04 — Signed routes</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 04 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Signed <em>routes.</em></h1>
+  <p class="cover-lede">How RPKI stops the internet’s routing system from being hijacked — <b>and where it still depends on trust.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="9dd287895fae6b057f80e8e7a17d5f53f373f27aed24718b493cc63e45cd82f4" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word rpki"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“rpki”), all 256 output bits, one bit per cell. A route announcement is a promise; RPKI turns it into a claim someone can check.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>9 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">The routing trust problem in one page</span></span></a>
+    <a href="#trust"><span class="n">02</span><span><span class="t">Routing runs on trust</span><span class="d">Why any network can announce any prefix — and what happens when one does</span></span></a>
+    <a href="#works"><span class="n">03</span><span><span class="t">How RPKI works</span><span class="d">Resource certificates, ROAs, and three answers a router can get</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">Where RPKI still falls short</span><span class="d">Origin only, route leaks, policy gaps and operational risk</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Create a ROA, validate incoming routes, and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">What signing routes can and cannot secure</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs, NIST guidance and operator resources</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief covers RPKI as used for BGP route origin validation: the resource public key infrastructure run by the five regional internet registries, Route Origin Authorizations, and the validation performed by routers. It does not cover BGPsec or path validation.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>The internet’s routing system, BGP, lets networks tell each other which address ranges they can reach. It has no built-in way to check that a network announcing a prefix is allowed to announce it. RPKI adds that check with a parallel public key infrastructure: the organisations that allocate IP addresses issue cryptographic certificates for those resources, holders publish signed Route Origin Authorizations saying which network may originate which prefix, and routers validate incoming announcements against them. This brief explains the mechanism, the real hijacks that motivated it, the gaps it leaves — including route leaks and the lack of path validation — and how network operators should participate.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">A route announcement is a promise. RPKI makes it checkable.</h2>
+
+  <p class="drop">The global internet is stitched together by the Border Gateway Protocol, in which tens of thousands of independent networks tell each other how to reach blocks of IP addresses. BGP was designed for a smaller, more collegial internet: it assumes each network announces only the addresses it owns and passes along what it learns in good faith. Neither assumption is enforced by the protocol itself.</p>
+
+  <p>A <b>hijack</b> happens when a network announces an address block it does not own and other networks believe it, sending traffic toward the wrong place. A <b>route leak</b> happens when a network accidentally re-announces routes from one provider to another, breaking the paths packets should take. Both have taken large swathes of the internet offline, occasionally for entire countries. <b>RPKI</b> — Resource Public Key Infrastructure — addresses the hijack half by letting a network cryptographically prove that it is authorised to originate a given prefix.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">5</span><p class="l">regional internet registries issue the resource certificates that anchor RPKI</p></div>
+    <div class="stat"><span class="v">1</span><p class="l">origin AS authorised per Route Origin Authorization — with an optional maximum prefix length <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">3</span><p class="l">validation states a router assigns to an announcement: Valid, Invalid or NotFound <a class="cite" href="#ref-4">[4]</a></p></div>
+    <div class="stat"><span class="v">0</span><p class="l">protection for the AS-path itself: RPKI validates origin only, not the full route</p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>RPKI answers one question: is this network allowed to originate this prefix?</b> It does not vouch for the path a route took, the honesty of any network along it, or whether the traffic was encrypted.</span></li>
+    <li><span><b>Validation is only useful when operators act on it.</b> A router can mark a route Invalid and still accept it. Dropping Invalids — while treating NotFound as normal — is the operational step that turns RPKI data into protection.</span></li>
+    <li><span><b>Signing your own prefixes protects your users and everyone else.</b> A correctly published Route Origin Authorization lets the rest of the internet reject hijacks of your addresses, and protects against a careless filter at another network.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="trust" aria-labelledby="h-trust">
+  <div class="ch-head"><span class="num">02</span><span>Routing runs on trust</span></div>
+  <h2 id="h-trust">Any network can announce any prefix. Most networks have no way to know better.</h2>
+
+  <p>When two networks agree to exchange traffic, they also exchange lists of reachable prefixes. Each router typically prefers the most specific route and applies its own commercial and technical policy before passing it on. Nothing in the exchange proves ownership of an address block. An announcement for a <code>/24</code> that is more specific than the legitimate one often wins on size alone.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — What BGP assumes, and what RPKI actually verifies</caption>
+      <thead><tr><th scope="col">Assumption</th><th scope="col">Reality</th><th scope="col">RPKI’s answer</th></tr></thead>
+      <tbody>
+        <tr><td>Only the holder announces a prefix</td><td>Any network can announce any prefix; mistakes and attacks both occur</td><td>Checks that the origin AS is authorised for the prefix</td></tr>
+        <tr><td>Routes follow the path that was advertised</td><td>AS-path forgery and route leaks can redirect traffic</td><td>Not addressed by origin validation</td></tr>
+        <tr><td>Networks pass on only what they learn</td><td>Misconfigured filters turn a customer route into a transit leak</td><td>Not addressed; requires routing policy hygiene</td></tr>
+        <tr><td>Traffic goes where it is sent</td><td>Hijacked traffic can be observed or altered in transit</td><td>Not addressed; encryption remains separate</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — RPKI covers the first row well. The other three still depend on routing policy, filtering and encryption.</p>
+
+  <div class="cases">
+    <article class="case">
+      <div class="case-top"><span class="year">2008</span><h3>Pakistan Telecom and YouTube</h3></div>
+      <p>In an attempt to block YouTube locally, a Pakistani network announced a route for the video site’s address block. The more specific route spread through BGP, and YouTube traffic worldwide was misdirected for a period of hours before the announcement was withdrawn.</p>
+      <div class="lesson"><b>Lesson</b>A single announcement by a network with no legitimate claim to a prefix can redirect traffic for the entire internet.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2018</span><h3>The Amazon Route 53 route leak</h3></div>
+      <p>A network in the path of Amazon’s Route 53 DNS service began re-announcing Amazon routes it had learned from another provider, creating a leak that pulled a large share of web and cryptocurrency traffic through a network with insufficient filtering.</p>
+      <div class="lesson"><b>Lesson</b>Even without an attacker, a missing filter at one network can bend the paths of a large fraction of the internet.</div>
+    </article>
+    <article class="case">
+      <div class="case-top"><span class="year">2019</span><h3>A route leak through a regional provider</h3></div>
+      <p>When a provider in the path of Cloudflare and other major networks leaked routes learned from a tier-1 carrier, some of the internet’s biggest services became unreachable for long enough to be widely reported as an outage.</p>
+      <div class="lesson"><b>Lesson</b>Route leaks can have the same customer impact as hijacks, yet RPKI does not validate them at all.</div>
+    </article>
+  </div>
+</section>
+
+<section class="chapter" id="works" aria-labelledby="h-works">
+  <div class="ch-head"><span class="num">03</span><span>How RPKI works</span></div>
+  <h2 id="h-works">Certificates for address space, then a signed statement of who may originate it.</h2>
+
+  <p>RPKI mirrors the existing hierarchy of IP address allocation. The five regional internet registries — AFRINIC, APNIC, ARIN, LACNIC and RIPE NCC — hold certificates for the address space they manage and issue certificates to their members for the blocks allocated to them. Those certificates can be delegated further, down to the organisation that actually uses the addresses <a class="cite" href="#ref-1">[1]</a> <a class="cite" href="#ref-2">[2]</a>.</p>
+
+  <p>The organisation then creates a <b>Route Origin Authorization</b> (ROA), a signed object that names a prefix, the AS that is allowed to originate it, and an optional maximum length for more-specific announcements <a class="cite" href="#ref-3">[3]</a>. RPKI repositories publish the certificates and ROAs; routers fetch a filtered, validated set from a cache using the RPKI-to-Router protocol <a class="cite" href="#ref-5">[5]</a>.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Allocation becomes a certificate</h3>
+        <p>The regional internet registry issues an X.509 resource certificate listing the IP prefixes and AS numbers allocated to an organisation.</p>
+      </div>
+      <div class="chips"><span class="chip">resource certificate</span><span class="chip">address + AS</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>The holder publishes a ROA</h3>
+        <p>A signed statement: prefix, authorised origin AS, and an optional maxLength. A holder can publish several ROAs and choose to authorise no origin at all with AS0, which is useful for unannounced address space.</p>
+      </div>
+      <div class="chips"><span class="chip">prefix</span><span class="chip">origin AS</span><span class="chip">maxLength</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>Validators gather and check</h3>
+        <p>A relying-party validator fetches objects from the repositories, checks the certificate chain and signature, and builds the list of valid ROAs for routers on the network.</p>
+      </div>
+      <div class="chips"><span class="chip">rpki-client</span><span class="chip">Routinator</span><span class="chip">RTR</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>Routers compare each announcement</h3>
+        <p>For a route announcing a prefix from an origin AS, the router checks whether a covering ROA exists and whether the announcement matches it. The result is Valid, Invalid or NotFound.</p>
+      </div>
+      <div class="chips"><span class="chip">Valid</span><span class="chip">Invalid</span><span class="chip">NotFound</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">5</span>
+      <div class="body">
+        <h3>Policy decides what happens next</h3>
+        <p>Valid routes are preferred, NotFound routes are treated as normal, and Invalid routes are dropped or given a lower preference by local routing policy.</p>
+      </div>
+      <div class="chips"><span class="chip">drop Invalid</span><span class="chip">prefer Valid</span></div>
+    </div>
+  </div>
+
+  <div class="callout">
+    <p class="k">The three answers</p>
+    <p><b>Valid</b>: a ROA covers the prefix and its origin AS matches exactly. <b>Invalid</b>: a ROA covers the prefix but the origin AS does not match, or a more-specific prefix is longer than the allowed maximum — the signature of a likely hijack or a misconfigured ROA. <b>NotFound</b>: no ROA covers the prefix, so routers fall back to ordinary policy. Dropping Invalids is where RPKI’s protection comes from.</p>
+    <div class="formula" role="img" aria-label="Validation result comparing announced prefix, origin AS and maximum length against Route Origin Authorizations">state = Valid  if some ROA covers prefix, AS matches, and length ≤ maxLength
+state = Invalid if a covering ROA exists but the announcement does not match
+state = NotFound if no ROA covers the prefix</div>
+  </div>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>Where RPKI still falls short</span></div>
+  <h2 id="h-limits">It locks the front door. The windows are still open.</h2>
+
+  <p>RPKI is a major step, but it is a narrow one: it validates origin only. Many of the most disruptive routing incidents were leaks or forged paths that origin validation cannot detect, and the system has its own operational failure modes.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What RPKI stops</span>
+      <h3>Origin hijacks</h3>
+      <ul>
+        <li>Announcements of a prefix by an unauthorised AS</li>
+        <li>More-specific prefixes longer than the ROA allows</li>
+        <li>Some accidental mis-originations by operators</li>
+        <li>Hijacks enabled by missing filters elsewhere</li>
+      </ul>
+      <span class="eg">The attacker must use a different route in</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What RPKI does not stop</span>
+      <h3>The rest of the path</h3>
+      <ul>
+        <li>Route leaks between providers</li>
+        <li>AS-path forgery or manipulation</li>
+        <li>Hijacks of prefixes whose holders publish no ROA</li>
+        <li>Traffic observation unless end-to-end encryption is used</li>
+      </ul>
+      <span class="eg">The doorbell is verified; the corridor is not</span>
+    </div>
+  </div>
+
+  <p><b>A bad ROA creates an outage.</b> If an operator publishes a ROA with the wrong origin AS, or a maximum length shorter than a legitimate announcement, announced routes become Invalid and are dropped by validating networks. The identical failure happens when a holder publishes nothing for an authorised more-specific and a filter elsewhere relies on covering ROAs.</p>
+
+  <p><b>The repository chain is a shared dependency.</b> Routers rely on validators fetching objects from five regional trust anchors. A mis-issued certificate or a repository outage at one registry can render a large amount of address space Invalid or NotFound across the internet, which is why operators are advised to treat NotFound neutrally and to monitor validation data closely.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">Gap 01</span>
+      <h3>Route leaks</h3>
+      <p>A network that re-announces routes from one provider to another can cause disruption as wide as a hijack, yet every origin AS in the leaked routes is legitimate.</p>
+      <span class="pill">Needs filtering + ASPA</span>
+    </div>
+    <div class="card mid">
+      <span class="r">Gap 02</span>
+      <h3>Origin-only</h3>
+      <p>The AS path is not covered by ROAs. Until path-validation frameworks mature, RPKI cannot prove that a packet travelled along the advertised sequence.</p>
+      <span class="pill">Origin ≠ path</span>
+    </div>
+    <div class="card">
+      <span class="r">Gap 03</span>
+      <h3>Partial ROA coverage</h3>
+      <p>Unannounced space, forgotten sub-allocations and missing ROAs leave routes NotFound, where a hijack is indistinguishable from a legitimate announcement.</p>
+      <span class="pill">Publish for every prefix</span>
+    </div>
+  </div>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Publish ROAs for what you originate, and drop Invalids on what you receive.</h2>
+
+  <p>Participation has two sides. As an address holder, publish a ROA for every prefix you originate and keep it accurate as allocations change. As a transit provider or network operator, run a validator and use its data in routing policy. Neither side is useful without the other.</p>
+
+  <div class="codes">
+    <div class="code">
+      <div class="bar"><span>Router · FRR-style policy for RPKI validation results</span><span><b>BGP</b></span></div>
+<pre><span class="c">! Run a validator (rpki-client or Routinator) and connect the router to it.</span>
+rpki
+ rpki polling-period 60
+ rpki cache 192.0.2.10 3323 preference 1
+
+<span class="c">! Route map applied to received routes:</span>
+<span class="c">!   Valid    → accept normally</span>
+<span class="c">!   NotFound → accept normally (most of the internet)</span>
+<span class="c">!   Invalid  → drop</span>
+route-map RPKI-VALIDATE permit 10
+ match rpki valid
+route-map RPKI-VALIDATE permit 20
+ match rpki notfound
+route-map RPKI-VALIDATE deny 30
+ match rpki invalid</pre>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Create a ROA for every prefix you originate.</b>List each prefix with the correct origin AS, and set <code>maxLength</code> only if you genuinely announce more-specifics.</li>
+    <li><b>Publish AS0 ROAs for address space you hold but never announce.</b>This tells the world that no origin is authorised, blocking accidental or malicious use.</li>
+    <li><b>Check your ROAs before and after every allocation change.</b>A stale origin AS or a missing new prefix turns your own legitimate routes Invalid.</li>
+    <li><b>Run a local validator and monitor its freshness.</b>If the validator stops updating, routers fall back to NotFound and protection silently disappears — alert on it.</li>
+    <li><b>Drop Invalid routes, treat NotFound as normal, and prefer Valid.</b>Do not discard NotFound routes; early on, most of the internet is NotFound.</li>
+    <li><b>Filter customer and peer announcements, and combine RPKI with prefix filters and maximum-prefix limits.</b>Origin validation does not address route leaks, so inbound and outbound filters remain essential.</li>
+  </ol>
+  </div>
+
+  <p>The wider framework of routing hygiene — the Mutually Agreed Norms for Routing Security — bundles these practices with anti-spoofing and coordination commitments, and is the practical reference for networks that want a baseline <a class="cite" href="#ref-7">[7]</a>.</p>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">A signed route is a claim the internet can finally check.</h2>
+
+  <p>Routing was the internet’s last great trust exercise: a global system in which every network believed what every other network said about which addresses it owned. RPKI replaces part of that faith with certificates and signed statements, and where operators act on the results, the oldest and most disruptive class of routing hijack becomes far harder to pull off.</p>
+
+  <p>It is deliberately modest. Origin validation says nothing about the path traffic takes, nothing about route leaks, and nothing about whether the connection is encrypted. Those remain separate disciplines: filtering, path-validation standards still in development, and TLS on top. But for a network deciding whether to believe an announcement, RPKI is the difference between a promise and a proof.</p>
+
+  <blockquote class="pullquote">“RPKI proves who may announce a prefix. <em>It does not prove where the traffic goes.</em>”<span>The reach and the limit of origin validation</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Sign what you originate. Validate what you receive. Filter everything else.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Published standards and operator resources. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li>Lepinski &amp; Kent, <i>RFC 6480 — An Infrastructure to Support Secure Internet Routing</i> (IETF, February 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6480">rfc-editor.org/rfc/rfc6480</a></span></li>
+    <li>Huston, Loomans &amp; Michaelson, <i>RFC 6487 — A Profile for X.509 PKIX Resource Certificates</i> (IETF, February 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6487">rfc-editor.org/rfc/rfc6487</a></span></li>
+    <li>Lepinski, Kent &amp; Kong, <i>RFC 6482 — A Profile for Route Origin Authorizations (ROAs)</i> (IETF, February 2012).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6482">rfc-editor.org/rfc/rfc6482</a></span></li>
+    <li>Mohapatra, Scudder, Ward &amp; Bush, <i>RFC 6811 — BGP Prefix Origin Validation</i> (IETF, January 2013).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc6811">rfc-editor.org/rfc/rfc6811</a></span></li>
+    <li>Bush &amp; Austein, <i>RFC 8210 — The Resource Public Key Infrastructure (RPKI) to Router Protocol, Version 1</i> (IETF, September 2017).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8210">rfc-editor.org/rfc/rfc8210</a></span></li>
+    <li>NIST, <i>SP 800-189 — Resilient Interdomain Traffic Exchange: BGP Security and DDoS Mitigation</i> (December 2019).<span class="u"><a href="https://nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-189.pdf">nvlpubs.nist.gov/nistpubs/specialpublications/nist.sp.800-189.pdf</a></span></li>
+    <li>Mutually Agreed Norms for Routing Security (MANRS), <i>MANRS for Network Operators</i>.<span class="u"><a href="https://www.mansrs.org/">mansrs.org</a></span></li>
+    <li>Cloudflare, <i>What is RPKI?</i> Learning Center.<span class="u"><a href="https://www.cloudflare.com/learning/security/what-is-rpki/">cloudflare.com/learning/security/what-is-rpki/</a></span></li>
+    <li>RIPE NCC, <i>RPKI Documentation</i>.<span class="u"><a href="https://www.ripe.net/manage-ips-and-asns/resource-management/rpki/">ripe.net/manage-ips-and-asns/resource-management/rpki/</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Signed routes</b> — Research · Internet safety series, Vol. 04</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“rpki”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Signed routes — Vol. 04 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>

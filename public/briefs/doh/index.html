@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Private lookups — DNS over HTTPS and TLS | Research brief</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/research-logo.svg">
+<meta name="description" content="A research brief on DNS privacy: how plain DNS lookups leak, what DNS over TLS, DNS over HTTPS, DoQ and Oblivious DoH hide, and what resolvers, IP addresses and SNI still reveal.">
+<link rel="stylesheet" href="../../assets/fonts.css">
+<link rel="stylesheet" href="../../assets/brief.css">
+<script src="../../assets/theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#contents">Skip to contents</a>
+<div class="progress no-print" aria-hidden="true"><i id="bar"></i></div>
+
+<header class="topbar no-print">
+  <a class="brand" href="../../" aria-label="Research — home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="22" rx="6.6" fill="currentColor"/><rect x="5.4" y="6.5" width="13.2" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="10.65" width="9.6" height="2.7" rx="1.35" fill="var(--bg)"/><rect x="5.4" y="14.8" width="6.2" height="2.7" rx="1.35" fill="var(--logo-a)"/></svg></span><span class="txt">Research <span class="sub">/ Vol. 13 — Private lookups</span></span>
+  </a>
+  <nav class="topnav" aria-label="Document">
+    <a class="hide-sm" href="../../">Library</a>
+    <a class="hide-sm" href="../../join/#request">Suggest a topic</a>
+    <a class="hide-sm" href="#contents">Contents</a>
+  </nav>
+</header>
+
+<main>
+<section class="cover" id="top" aria-label="Cover">
+  <p class="eyebrow">Internet safety series <span class="dot-sep" aria-hidden="true">·</span> Vol. 13 <span class="dot-sep" aria-hidden="true">·</span> December 2026</p>
+  <h1>Private <em>lookups.</em></h1>
+  <p class="cover-lede">Every website you visit starts with a question to the phone book of the internet. <b>Here is who can hear the question — and what encryption changes.</b></p>
+  <div class="cover-art">
+    <div class="bits" id="bits" data-hex="30ba046924427f14548567adbd8f9e36ca530c6d5b9b81ab1d767a1278e9491b" role="img" aria-label="A 256-cell bit strip showing the output bits of SHA-256 of the word doh"></div>
+    <p class="bits-caption"><b>Fig. 0</b> — SHA-256(“doh”), all 256 output bits, one bit per cell. A DNS query is a postcard: the address is written on the outside for anyone handling it to read.</p>
+    <div class="cover-meta" aria-label="Document details">
+      <span><b>6 sections</b></span><span>10 sources</span><span>Web edition</span>
+    </div>
+    <a class="scroll-cue" href="#contents" aria-label="Start reading">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12m0 0 4.5-4.5M9 15l-4.5-4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<article class="sheet">
+
+<section class="toc" id="contents" aria-labelledby="toc-title">
+  <div class="ch-head"><span class="num">00</span><span>Contents</span></div>
+  <h2 id="toc-title">What’s inside</h2>
+  <div class="toc-list">
+    <a href="#summary"><span class="n">01</span><span><span class="t">Executive summary</span><span class="d">DNS privacy in one page</span></span></a>
+    <a href="#plain"><span class="n">02</span><span><span class="t">A phone book anyone can read</span><span class="d">How a plain DNS lookup travels, and who watches it</span></span></a>
+    <a href="#upgrade"><span class="n">03</span><span><span class="t">Upgrading the pipe</span><span class="d">DoT, DoH, DoQ and Oblivious DoH</span></span></a>
+    <a href="#limits"><span class="n">04</span><span><span class="t">What encryption does not fix</span><span class="d">Your resolver, your address, and the name on the door</span></span></a>
+    <a href="#right"><span class="n">05</span><span><span class="t">Doing it right</span><span class="d">Resolvers, defaults and a checklist</span></span></a>
+    <a href="#bottom"><span class="n">06</span><span><span class="t">Bottom line</span><span class="d">Privacy is about who you trust, not just what is encrypted</span></span></a>
+    <a href="#sources"><span class="n">—</span><span><span class="t">Sources &amp; further reading</span><span class="d">RFCs and operator documentation</span></span></a>
+  </div>
+  <div class="toc-note">
+    <span class="k">Scope</span>
+    <span>This brief is about the privacy of the lookup itself — who can see which domain names you resolve. It assumes you have read or skimmed Vol. 05 on DNSSEC; authenticity of answers (DNSSEC) and privacy of queries (DoH, DoT, DoQ, ODoH) are different problems solved by different tools.</span>
+  </div>
+  <div class="abstract">
+    <span class="k">Abstract</span>
+    <p>Before your browser can connect to a website, it asks a DNS resolver to translate the name into an IP address. In its original design, that question travels in plaintext over UDP port 53, readable by anyone on the path: a public Wi-Fi operator, a mobile carrier, an internet provider, an on-path observer. DNS over TLS (DoT) and DNS over HTTPS (DoH) wrap the lookup in an encrypted connection to a resolver you choose; DoQ runs it over QUIC, and Oblivious DoH splits who you are from what you asked. This brief explains the plain lookup, compares the encrypted variants, and is candid about the limits: your resolver still sees every question you ask, your IP address still says a lot, and the domain name can leak through other channels unless Encrypted Client Hello is in use too.</p>
+  </div>
+</section>
+
+<section class="chapter" id="summary" aria-labelledby="h-summary">
+  <div class="ch-head"><span class="num">01</span><span>Executive summary</span></div>
+  <h2 id="h-summary">The phone book of the internet is public. Your list of questions is not supposed to be.</h2>
+
+  <p class="drop">Every connection online begins with a name. You type a domain, and your device sends a DNS query to a resolver, which walks the hierarchy — root, top-level domain, authoritative server — or answers from its cache with an IP address. The system was designed in the 1980s for openness and speed, and it works remarkably well. It was not designed to hide anything <a class="cite" href="#ref-1">[1]</a>.</p>
+
+  <p>A plain DNS query is a small packet, usually over UDP, asking for a name. Anyone who can see traffic on the path can see that you asked, and often what came back. That is enough to build a detailed picture of what a person or household does online, even when every page itself is served over HTTPS. Encrypting the lookup closes that particular window — and shifts trust to whoever runs the resolver you ask.</p>
+
+  <div class="stats" role="group" aria-label="Four key figures">
+    <div class="stat"><span class="v">53</span><p class="l">the UDP and TCP port plain DNS uses, unencrypted since RFC 1035 in 1987 <a class="cite" href="#ref-1">[1]</a></p></div>
+    <div class="stat"><span class="v">853</span><p class="l">the dedicated port for DNS over TLS, a TLS connection just for lookups <a class="cite" href="#ref-2">[2]</a></p></div>
+    <div class="stat"><span class="v">443</span><p class="l">the HTTPS port used by DNS over HTTPS, which makes lookups look like ordinary web traffic <a class="cite" href="#ref-3">[3]</a></p></div>
+    <div class="stat"><span class="v">2</span><p class="l">separate parties in Oblivious DoH — a proxy that knows you but not the query, and a target that knows the query but not you <a class="cite" href="#ref-5">[5]</a></p></div>
+  </div>
+  <p class="stats-cap">Four numbers that frame this brief. Sources are listed on the final page.</p>
+
+  <ol class="takeaways">
+    <li><span><b>Encrypting DNS hides your lookups from the network, not from your resolver.</b>DoH and DoT move the trust to a resolver you choose. That is progress if you choose it deliberately — and a problem if the choice is made for you without disclosure.</span></li>
+    <li><span><b>DNS encryption is not DNS security.</b>DoH and DoT protect who can watch the question; DNSSEC proves the answer is authentic. You need both, and they solve different problems.</span></li>
+    <li><span><b>Names leak elsewhere.</b>The server name in the TLS handshake still tells an observer which site you are visiting unless Encrypted Client Hello is in use. DNS privacy is one piece of a larger picture.</span></li>
+  </ol>
+</section>
+
+<section class="chapter" id="plain" aria-labelledby="h-plain">
+  <div class="ch-head"><span class="num">02</span><span>A phone book anyone can read</span></div>
+  <h2 id="h-plain">One unencrypted question, several pairs of eyes.</h2>
+
+  <p>To see what needs fixing, trace a single lookup from a laptop connected to a café’s Wi-Fi. The steps below are simplified — caching and recursion hide most of them on a typical day — but the exposure points are real.</p>
+
+  <div class="flow">
+    <div class="stage">
+      <span class="no">1</span>
+      <div class="body">
+        <h3>Your device asks its configured resolver</h3>
+        <p>The operating system sends a query for <code>example.org</code> to the resolver it was given: from the network, from the router, or from a manual setting. On a public network that resolver may well be the router or the provider’s own <a class="cite" href="#ref-1">[1]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">UDP :53</span><span class="chip">cleartext name</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">2</span>
+      <div class="body">
+        <h3>Everyone on the path can read it</h3>
+        <p>Without encryption, the query and the response cross the local network and the provider’s network in the clear. Anyone positioned to observe that traffic learns which name was requested.</p>
+      </div>
+      <div class="chips"><span class="chip">local network</span><span class="chip">provider</span><span class="chip">on-path observer</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">3</span>
+      <div class="body">
+        <h3>The recursive resolver does the legwork</h3>
+        <p>If the answer is not cached, the resolver queries the root, then the top-level domain and the authoritative nameserver. Those lookups between servers have the same plaintext exposure unless the operators have deployed encryption <a class="cite" href="#ref-7">[7]</a>.</p>
+      </div>
+      <div class="chips"><span class="chip">root</span><span class="chip">TLD</span><span class="chip">authoritative</span></div>
+    </div>
+    <div class="stage">
+      <span class="no">4</span>
+      <div class="body">
+        <h3>The answer comes back, and the data is logged</h3>
+        <p>The response arrives and the connection to the website begins over HTTPS. Meanwhile the resolver, and any observer in between, may retain records of who asked for what and when.</p>
+      </div>
+      <div class="chips"><span class="chip">resolver logs</span><span class="chip">cached answer</span></div>
+    </div>
+  </div>
+
+  <p>This is the gap encrypted DNS closes. An encrypted lookup replaces the readable postcard with a sealed letter addressed to one resolver, so an observer on the coffee-shop Wi-Fi sees only a stream to that resolver, not the list of domains you asked about. The roles above — stub resolver, recursive resolver, authoritative server — are defined in the DNS terminology RFC <a class="cite" href="#ref-6">[6]</a>.</p>
+</section>
+
+<section class="chapter" id="upgrade" aria-labelledby="h-upgrade">
+  <div class="ch-head"><span class="num">03</span><span>Upgrading the pipe</span></div>
+  <h2 id="h-upgrade">Four protocols, one goal: stop the network from reading your questions.</h2>
+
+  <p>Four standards have emerged, differing in how they look on the wire and how much they hide. The IETF has published each as a separate RFC, and the same resolver can usually speak several.</p>
+
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <caption><b>Table 1</b> — Encrypted DNS variants compared</caption>
+      <thead><tr><th scope="col">Protocol</th><th scope="col">Transport and port</th><th scope="col">Looks like</th><th scope="col">What it adds</th></tr></thead>
+      <tbody>
+        <tr><td>DNS over TLS (DoT)</td><td>TLS over TCP, port 853 <a class="cite" href="#ref-2">[2]</a></td><td>A dedicated encrypted service; recognisable as DoT from traffic metadata</td><td>Encryption and integrity of the lookup; easy to block or allow by port</td></tr>
+        <tr><td>DNS over HTTPS (DoH)</td><td>HTTPS over TCP, port 443 <a class="cite" href="#ref-3">[3]</a></td><td>Ordinary HTTPS traffic to one host</td><td>Harder to single out; works wherever HTTPS works; recognised in RFC 8484</td></tr>
+        <tr><td>DNS over QUIC (DoQ)</td><td>QUIC, port 853 <a class="cite" href="#ref-4">[4]</a></td><td>Encrypted transport with less connection setup delay</td><td>Streams and resumption from QUIC; one query per stream</td></tr>
+        <tr><td>Oblivious DoH (ODoH)</td><td>HTTPS through a proxy to a target resolver <a class="cite" href="#ref-5">[5]</a></td><td>Encrypted queries relayed by a third party</td><td>Separates the client’s identity from the query content, if the two parties do not collude</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="figcap"><b>Table 1</b> — DoT and DoH are the two in widespread use; DoQ and ODoH are newer and less commonly deployed.</p>
+
+  <div class="callout">
+    <p class="k">The key idea: identity and query separation</p>
+    <p>DoH is excellent at hiding your question from the network, but the resolver you send it to now sees every name you look up. <b>Oblivious DoH</b> addresses that by splitting the job across two independent servers: a proxy receives your query, strips your address, and forwards it to a target resolver that does not know who you are. The proxy sees you but not the content; the target sees the content but not you <a class="cite" href="#ref-5">[5]</a>. It works only if the two do not compare notes — a meaningful trust assumption, not a cryptographic guarantee.</p>
+  </div>
+
+  <p>On today’s devices the practical choice is usually simpler: the operating system, browser or router is configured to use a resolver over DoH or DoT. Chrome, Firefox and many operating systems ship DoH support; Android offers Private DNS using DoT <a class="cite" href="#ref-8">[8]</a>. The IETF’s DNS privacy work continues in the DNS Operations and DNS Privacy Exchange working groups <a class="cite" href="#ref-10">[10]</a>.</p>
+</section>
+
+<section class="chapter" id="limits" aria-labelledby="h-limits">
+  <div class="ch-head"><span class="num">04</span><span>What encryption does not fix</span></div>
+  <h2 id="h-limits">Encrypted lookups move trust; they do not abolish it.</h2>
+
+  <p>It is tempting to install a DoH setting and consider privacy solved. The more accurate picture is that the observer has changed. The DNS question is now hidden from the network, but three other doors stay open.</p>
+
+  <div class="duo">
+    <div class="card good">
+      <span class="tag">What DoH and DoT protect well</span>
+      <h3>Lookups on the wire</h3>
+      <ul>
+        <li>Domain names you resolve are hidden from the local network and ISP</li>
+        <li>Responses cannot be silently altered in transit, thanks to TLS integrity</li>
+        <li>Blocking or filtering by inspecting query names becomes harder</li>
+        <li>Works wherever an encrypted connection to the resolver is possible</li>
+      </ul>
+      <span class="eg">The question is sealed from the path</span>
+    </div>
+    <div class="card bad">
+      <span class="tag">What stays visible</span>
+      <h3>The resolver and the network</h3>
+      <ul>
+        <li>Your chosen resolver — whether a public service, your provider or your employer — sees every query you send it</li>
+        <li>Your IP address still ties the traffic to you or your household</li>
+        <li>The TLS handshake to the website still carries the server name unless ECH is used <a class="cite" href="#ref-9">[9]</a></li>
+        <li>Managed devices and networks can be required to use their own resolver</li>
+      </ul>
+      <span class="eg">Trust shifts to whoever answers</span>
+    </div>
+  </div>
+
+  <p><b>The resolver question is the big one.</b> If you send your DNS queries over DoH to your internet provider, you have hidden them from the Wi-Fi operator but not from the provider. If you send them to a large public resolver, you have moved your trust to that operator’s logging and retention policy. A resolver’s published privacy policy matters as much as its protocol.</p>
+
+  <p><b>The name still leaks through the door.</b> When your browser opens a TLS connection, the ClientHello message traditionally includes the server name in plaintext so the server knows which certificate to present. Encrypted Client Hello (ECH), now supported by major browsers and content networks, closes this by encrypting that part of the handshake <a class="cite" href="#ref-9">[9]</a>. Without it, an observer who cannot read your DNS query may still see which site you visit.</p>
+
+  <p>Finally, privacy tools and enterprise controls pull in opposite directions. DNS filtering for malware or content policy generally needs visibility of query names, so networks that filter tend to route DNS through their own resolvers. That is a legitimate design choice, and it is worth knowing when you join a network whether your lookups are being answered by an administrator.</p>
+</section>
+
+<section class="chapter" id="right" aria-labelledby="h-right">
+  <div class="ch-head"><span class="num">05</span><span>Doing it right</span></div>
+  <h2 id="h-right">Choose your resolver deliberately, enable encryption, and know what you are still revealing.</h2>
+
+  <p>Most of the work here is configuration and understanding, not code. The guidance is written for individuals, developers and network administrators.</p>
+
+  <div class="trio">
+    <div class="card">
+      <span class="r">For individuals</span>
+      <h3>Turn on encrypted DNS</h3>
+      <p>Enable DoH in the browser or the operating system’s Private DNS setting and pick a resolver with a published privacy policy. Check the setting is active rather than assuming it.</p>
+      <span class="pill">DoH or DoT on</span>
+    </div>
+    <div class="card mid">
+      <span class="r">For developers</span>
+      <h3>Keep security and privacy separate</h3>
+      <p>Use encrypted transport to your resolver and validate answers with DNSSEC where available; encrypt the last mile with HTTPS and HSTS. Test with the standards’ own conformance checks rather than assuming compatibility.</p>
+      <span class="pill">Both layers</span>
+    </div>
+    <div class="card">
+      <span class="r">For network operators</span>
+      <h3>Offer DoT on port 853</h3>
+      <p>If you run a resolver for users, publish its encrypted endpoint and privacy practice, and consider ODoH or resolver-independent designs before relying on passive logging.</p>
+      <span class="pill">Publish your policy</span>
+    </div>
+  </div>
+
+  <div class="checkblock">
+  <h3 class="subhead">A six-point checklist</h3>
+  <ol class="check">
+    <li><b>Enable encrypted DNS on your devices.</b>DoH or DoT for the resolver you chose; on Android, Private DNS; in the browser, DNS over HTTPS.</li>
+    <li><b>Pick the resolver by its policy, not only its speed.</b>Read where it says queries are stored and for how long; a fast resolver that keeps detailed logs is not a privacy improvement.</li>
+    <li><b>Keep DNSSEC validation on.</b>Encryption keeps the answer private; DNSSEC proves it was not forged. Neither replaces the other.</li>
+    <li><b>Use a modern browser that supports Encrypted Client Hello where the site supports it.</b>That closes the remaining plaintext name in the handshake <a class="cite" href="#ref-9">[9]</a>.</li>
+    <li><b>Remember that on managed networks and work devices, your resolver may be set for you.</b>Ask, or check the settings; policy and malware filtering legitimately rely on seeing queries.</li>
+    <li><b>Treat DoH as one layer, not a cloak.</b>IP addresses, TLS metadata and application-level tracking still connect activity; the privacy case for a VPN or Tor remains separate.</li>
+  </ol>
+  </div>
+</section>
+
+<section class="chapter" id="bottom" aria-labelledby="h-bottom">
+  <div class="ch-head"><span class="num">06</span><span>Bottom line</span></div>
+  <h2 id="h-bottom">DNS over HTTPS hides your questions from the network. It cannot hide them from the answerer.</h2>
+
+  <p>DNS privacy is a clear, achievable improvement in how the internet handles names. DoT and DoH stop the local network and the carrier from reading your lookups; DoQ and ODoH point toward fewer ways to be watched; ECH closes the last plaintext signpost. Each is a standard with open specifications, not a vendor feature.</p>
+
+  <p>The honest summary is that privacy is a question of <em>who</em> sees your traffic, not a switch that makes it disappear. Choose the parties you trust deliberately — the resolver, the network, the browser — and encrypt each link you can. That is a more durable position than “DNS over HTTPS” as a slogan.</p>
+
+  <blockquote class="pullquote">“The phone book still has to be read by somebody. <em>Make sure it is somebody you chose.</em>”<span>Privacy is about which parties can see the question</span></blockquote>
+
+  <p class="lede" style="margin-top:30px">Encrypt the lookup. Pick the resolver. Remember the name on the door.</p>
+</section>
+
+<section class="chapter refs" id="sources" aria-labelledby="h-sources">
+  <div class="ch-head"><span class="num">—</span><span>Sources &amp; further reading</span></div>
+  <h2 id="h-sources">Evidence &amp; references</h2>
+  <p class="small">Specifications and operator documentation. Claims in the text link to these entries by their bracketed numbers.</p>
+
+  <ol>
+    <li id="ref-1">Mockapetris, P., <i>RFC 1035 — Domain Names: Implementation and Specification</i> (IETF, November 1987); and <i>RFC 1034 — Domain Names: Concepts and Facilities</i>.<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc1035">rfc-editor.org/rfc/rfc1035</a></span></li>
+    <li id="ref-2">Hu, Z., Zhu, L., Heidemann, J., Mankin, A., Wessels, D., Hoffman, P., <i>RFC 7858 — Specification for DNS over Transport Layer Security (TLS)</i> (IETF, May 2016).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc7858">rfc-editor.org/rfc/rfc7858</a></span></li>
+    <li id="ref-3">Hoffman, P., McManus, P., <i>RFC 8484 — DNS Queries over HTTPS (DoH)</i> (IETF, October 2018).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc8484">rfc-editor.org/rfc/rfc8484</a></span></li>
+    <li id="ref-4">Huitema, C., Dickinson, S., Mankin, A., <i>RFC 9250 — DNS over Dedicated QUIC Connections</i> (IETF, May 2022).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9250">rfc-editor.org/rfc/rfc9250</a></span></li>
+    <li id="ref-5">Kinnear, E., McManus, P., Pauly, T., Verma, T., Wood, C. A., <i>RFC 9230 — Oblivious DNS over HTTPS</i> (IETF, June 2022).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9230">rfc-editor.org/rfc/rfc9230</a></span></li>
+    <li id="ref-6">Hoffman, P., McManus, P., <i>RFC 9499 — DNS Terminology</i> (BCP 219, IETF, March 2024).<span class="u"><a href="https://www.rfc-editor.org/rfc/rfc9499">rfc-editor.org/rfc/rfc9499</a></span></li>
+    <li id="ref-7">Cloudflare, <i>Learning Center — What is DNS? and related DNS explainers</i>.<span class="u"><a href="https://www.cloudflare.com/learning/dns/what-is-dns/">cloudflare.com/learning/dns/what-is-dns</a></span></li>
+    <li id="ref-8">Mozilla, <i>DNS over HTTPS (DoH) — Firefox support documentation</i>; and Android Developers / Android Open Source Project, <i>Private DNS</i>.<span class="u"><a href="https://support.mozilla.org/en-US/kb/dns-over-https-doh">support.mozilla.org — DNS over HTTPS</a></span></li>
+    <li id="ref-9">Cloudflare, <i>Encrypted Client Hello: the future of SNI privacy</i> (Cloudflare blog).<span class="u"><a href="https://blog.cloudflare.com/encrypted-client-hello/">blog.cloudflare.com/encrypted-client-hello</a></span></li>
+    <li id="ref-10">IETF, <i>DNS Operations (DNSOP) Working Group</i>.<span class="u"><a href="https://datatracker.ietf.org/wg/dnsop/about/">datatracker.ietf.org/wg/dnsop</a></span></li>
+  </ol>
+
+  <div class="colophon">
+    <span><b>Private lookups</b> — Research · Internet safety series, Vol. 13</span>
+    <span>Set in system sans &amp; Inter</span>
+    <span>Cover art: SHA-256(“doh”) · December 2026</span>
+  </div>
+</section>
+
+</article>
+
+<footer class="site-foot no-print">
+  <p>Private lookups — Vol. 13 of <a href="../../">Research</a> · <a href="../../#briefs">All briefs</a></p>
+  <p class="foot-notes">Unofficial — an independent project, not affiliated with any company or standards body.<br>Made with freecode</p>
+</footer>
+</main>
+<script src="../../assets/brief.js"></script>
+</body>
+</html>
